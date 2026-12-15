@@ -1,0 +1,10 @@
+/outputs/**
+!/outputs/dog_on_beach.json
+!/outputs/experiment/
+!/outputs/experiment/**/
+!/outputs/experiment/**/*.json
+!/outputs/experiment/**/*.csv
+!/outputs/experiment/**/*.png
+!/outputs/experiment/**/*.pdf
+!/outputs/experiment/val/ranks.npz
+!/outputs/experiment/test/ranks.npz

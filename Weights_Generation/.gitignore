@@ -1,0 +1,8 @@
+/outputs/**
+!/outputs/*/
+!/outputs/*/history.json
+!/outputs/*/evaluation/
+!/outputs/*/evaluation/*.json
+!/outputs/*/evaluation/*.csv
+!/outputs/*/evaluation/*.png
+!/outputs/*/evaluation/*.pdf

@@ -1,0 +1,41 @@
+# Python and local tooling
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.venv/
+venv/
+.DS_Store
+
+# Local credentials and tool state
+.env
+.env.*
+!.env.example
+.aws/
+.codex/
+
+# Model parameters, optimizer state and cached tensors
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+*.h5
+*.hdf5
+*.pkl
+*.pickle
+*.npy
+*.npz
+*.lock
+*.log
+
+# Downloaded datasets and archives
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# Stage-specific ignore files allow selected experiment reports.

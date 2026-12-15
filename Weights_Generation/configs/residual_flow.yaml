@@ -1,0 +1,56 @@
+data:
+  weights_path: Dataset_Creation/outputs/stage_a_full/manifest.pt
+  features_path: Dataset_Creation/outputs/stage_a/features.pt
+  official_val2017_annotations: ~/dataset/COCO/annotations/captions_val2017.json
+  use_residual_weights: true
+  normalization: per_layer
+  normalization_epsilon: 1.0e-6
+  shuffle_shards_per_block: 8
+alignment:
+  enabled: false
+  method: git_rebasin
+  max_iterations: 30
+  cache: Weights_Generation/outputs/alignment
+pca:
+  enabled: false
+  n_components: 512
+  explained_variance_threshold: null
+  oversampling: 16
+model:
+  architecture: residual_mlp
+  hidden_dim: 1024
+  time_embedding_dim: 64
+  text_condition_dim: 256
+  dropout: 0.1
+  residual_blocks: 3
+flow_matching:
+  source_std: 1.0
+  sigma: 0.0
+  time_distribution: uniform
+  prediction_type: velocity
+  null_condition_probability: 0.1
+training:
+  batch_size: 512
+  epochs: 6
+  learning_rate: 0.0002
+  optimizer: adamw
+  weight_decay: 0.00001
+  scheduler: cosine
+  gradient_clip: 1.0
+  gradient_accumulation: 1
+  mixed_precision: bf16
+  ema_decay: 0.999
+  patience: 3
+  seed: 42
+  device: auto
+  output: Weights_Generation/outputs/residual_flow
+generation:
+  integration_method: rk4
+  integration_steps: 50
+  num_samples_per_query: 4
+  query_batch_size: 32
+evaluation:
+  num_queries: 128
+  neighbor_train_teachers: 8192
+  probes: 64
+  seed: 783

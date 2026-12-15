@@ -1,0 +1,28 @@
+{
+  "selection_split": "val",
+  "plans": [
+    {
+      "checkpoint": "Weights_Generation/outputs/residual_flow/best.pt",
+      "k": 1,
+      "steps": 5,
+      "solver": "euler",
+      "alpha": 0.1,
+      "aggregation": "logsumexp",
+      "mode": "exhaustive",
+      "pool": 1000,
+      "method": "B3"
+    },
+    {
+      "checkpoint": "Weights_Generation/outputs/residual_flow/best.pt",
+      "k": 1,
+      "steps": 5,
+      "solver": "euler",
+      "alpha": 0.01,
+      "aggregation": "logsumexp",
+      "mode": "exhaustive",
+      "pool": 1000,
+      "method": "B7"
+    }
+  ],
+  "signature": "8187bce5b761ce9d76f6497cebd683f28f437052e4859da17b13886bfd8aadfd"
+}

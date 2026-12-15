@@ -1,0 +1,45 @@
+dataset:
+  name: coco
+  image_root: ~/dataset/COCO
+  annotations: ~/dataset/COCO/dataset_coco.json
+  include_restval: true
+  relevance: null
+  max_queries: null
+  validation_fraction: 0.1
+clip:
+  backbone: ViT-B-32
+  pretrained: openai
+  openai_cache_dir: ~/.cache/clip
+  batch_size: 256
+  num_workers: 8
+teacher:
+  hidden_dims: [16, 8]
+  num_models_per_query: 4
+  optimization_steps: 100
+  learning_rate: 0.001
+  optimizer: adam
+  temperature: 0.07
+  alpha: 0.1
+  initialization_regularization: 0.001
+  shared_initialization: true
+  initialization_noise_std: 0.0
+sampling:
+  num_random_negatives: 128
+  num_hard_negatives: 128
+  hard_negative_pool_size: 1000
+  resample_each_epoch: true
+  max_positives_per_step: null
+evaluation:
+  num_negatives: 256
+  probe_size: 256
+  top_k: 10
+training:
+  teacher_batch_size: 128
+  device: cuda
+  cuda_devices: [0, 1]
+  seed: 42
+storage:
+  features: outputs/stage_a/features.pt
+  directory: outputs/stage_a_full
+  queries_per_shard: 128
+  consolidate: false

@@ -1,0 +1,213 @@
+import sys
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import argparse
+import copy
+import fcntl
+import json
+import math
+import time
+
+import torch
+
+from Weights_Generation.common import device_for, load_tensor, read_config, resolve, save_tensor
+from Weights_Generation.data.weight_dataset import TeacherCorpus
+from Weights_Generation.flow_matching.objectives import loss
+from Weights_Generation.models.generator import WeightFlow
+from Weights_Generation.preprocessing.normalization import fit
+from Weights_Generation.preprocessing.pca import fit_pca
+
+
+def train(cfg, resume=None, device_name=None):
+    out = resolve(cfg["training"]["output"])
+    out.mkdir(parents=True, exist_ok=True)
+    with (out / ".train.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _train(cfg, out, resume, device_name)
+
+
+def _train(cfg, out, resume, device_name):
+    tr, fm = cfg["training"], cfg["flow_matching"]
+    if (
+        fm["prediction_type"] != "velocity"
+        or fm["time_distribution"] != "uniform"
+        or fm["sigma"] < 0
+        or not 0 <= fm["null_condition_probability"] < 1
+    ):
+        raise ValueError(
+            "Expected uniform-time velocity matching, nonnegative sigma and null probability in [0,1)"
+        )
+    if tr["optimizer"] != "adamw" or tr["scheduler"] != "cosine":
+        raise ValueError("Supported optimizer and scheduler are AdamW and cosine")
+    if (
+        min(
+            tr["epochs"],
+            tr["batch_size"],
+            tr["gradient_accumulation"],
+            tr["patience"],
+            cfg["data"]["shuffle_shards_per_block"],
+        )
+        < 1
+        or not 0 <= tr["ema_decay"] < 1
+    ):
+        raise ValueError("Invalid training sizes or EMA decay")
+    device = device_for(device_name or tr["device"])
+    if device.type == "cuda":
+        torch.cuda.set_device(device.index or 0)
+    torch.manual_seed(tr["seed"])
+    torch.set_num_threads(3)
+    corpus = TeacherCorpus(cfg)
+    stats = corpus.summary()
+    print(json.dumps(stats), flush=True)
+    prev = load_tensor(resume) if resume else None
+    if prev:
+        if (
+            prev["run_id"] != corpus.run_id
+            or prev["split_id"] != corpus.split_id
+            or prev["config"] != cfg
+        ):
+            raise ValueError("Resume requires matching configuration and teacher dataset")
+        preprocessing = prev["preprocessing"]
+    else:
+        if (out / "latest.pt").exists():
+            raise FileExistsError("Use --resume with latest.pt or select a fresh training.output")
+        preprocessing = fit(corpus, cfg["data"])
+        if cfg["pca"]["enabled"]:
+            preprocessing.update(fit_pca(corpus, preprocessing, cfg["pca"], device, tr["seed"]))
+    model = WeightFlow(cfg, stats["text_dim"], preprocessing).to(device)
+    field = model.field
+    ema = copy.deepcopy(field).eval().requires_grad_(False)
+    opt = torch.optim.AdamW(
+        field.parameters(),
+        lr=tr["learning_rate"],
+        weight_decay=tr["weight_decay"],
+        fused=device.type == "cuda",
+    )
+    schedule = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=tr["epochs"])
+    precision = tr["mixed_precision"]
+    if precision not in ("bf16", "fp32"):
+        raise ValueError("Select bf16 or fp32")
+    amp = precision == "bf16" and device.type == "cuda" and torch.cuda.is_bf16_supported()
+    rng = torch.Generator(device=device).manual_seed(tr["seed"])
+    history, best, stale = [], math.inf, 0
+    if prev:
+        field.load_state_dict(prev["field"])
+        ema.load_state_dict(prev["ema"])
+        opt.load_state_dict(prev["optimizer"])
+        schedule.load_state_dict(prev["scheduler"])
+        history, best, stale = prev["history"], prev["best"], prev["stale"]
+        rng.set_state(prev["flow_rng"])
+        torch.set_rng_state(prev["cpu_rng"])
+        if device.type == "cuda":
+            torch.cuda.set_rng_state(prev["device_rng"], device)
+        del prev
+    for epoch in range(len(history), tr["epochs"]):
+        if stale >= tr["patience"]:
+            break
+        start = time.monotonic()
+        lr = opt.param_groups[0]["lr"]
+        results = []
+        for validation in (False, True):
+            field.train(not validation)
+            stream = corpus.batches(
+                validation,
+                tr["batch_size"],
+                None if validation else tr["seed"] + epoch,
+                cfg["data"]["shuffle_shards_per_block"],
+                residual=cfg["data"]["use_residual_weights"],
+            )
+            generator = (
+                torch.Generator(device=device).manual_seed(tr["seed"] + 297) if validation else rng
+            )
+            expected = stats["validation_teachers" if validation else "training_teachers"]
+            total = seen = pending = 0
+            opt.zero_grad(set_to_none=True)
+            with torch.set_grad_enabled(not validation):
+                for i, (w, q) in enumerate(stream):
+                    target = model.encode(
+                        w.to(device), residual_input=cfg["data"]["use_residual_weights"]
+                    )
+                    q = q.to(device)
+                    with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
+                        value = loss(
+                            ema if validation else field, target, q, fm, generator, not validation
+                        )
+                    scalar = value.item()
+                    if not math.isfinite(scalar):
+                        raise FloatingPointError(f"Nonfinite loss at epoch {epoch + 1}, batch {i}")
+                    total += scalar * len(w)
+                    seen += len(w)
+                    if not validation:
+                        (value * len(w)).backward()
+                        pending += len(w)
+                        if (i + 1) % tr["gradient_accumulation"] == 0 or seen == expected:
+                            grads = [p.grad for p in field.parameters() if p.grad is not None]
+                            torch._foreach_mul_(grads, 1 / pending)
+                            torch.nn.utils.clip_grad_norm_(
+                                field.parameters(), tr["gradient_clip"], error_if_nonfinite=True
+                            )
+                            opt.step()
+                            opt.zero_grad(set_to_none=True)
+                            with torch.no_grad():
+                                torch._foreach_lerp_(
+                                    list(ema.parameters()),
+                                    list(field.parameters()),
+                                    1 - tr["ema_decay"],
+                                )
+                            pending = 0
+            if seen != expected or seen == 0:
+                raise RuntimeError(f"Expected {expected} examples, received {seen}")
+            results.append(total / seen)
+        schedule.step()
+        train_loss, val_loss = results
+        improved = val_loss < best
+        best = min(best, val_loss)
+        stale = 0 if improved else stale + 1
+        row = dict(
+            epoch=epoch + 1,
+            training_loss=train_loss,
+            validation_loss=val_loss,
+            learning_rate=lr,
+            seconds=time.monotonic() - start,
+        )
+        history.append(row)
+        print(json.dumps(row), flush=True)
+        ckpt = dict(
+            config=cfg,
+            text_dim=stats["text_dim"],
+            preprocessing=preprocessing,
+            reference_weights=corpus.reference,
+            parameter_spec=corpus.spec,
+            run_id=corpus.run_id,
+            split_id=corpus.split_id,
+            encoder=corpus.header["metadata"]["encoder"],
+            dataset_statistics=stats,
+            field=field.state_dict(),
+            ema=ema.state_dict(),
+            optimizer=opt.state_dict(),
+            scheduler=schedule.state_dict(),
+            history=history,
+            best=best,
+            stale=stale,
+            flow_rng=rng.get_state(),
+            cpu_rng=torch.get_rng_state(),
+            device_rng=torch.cuda.get_rng_state(device) if device.type == "cuda" else None,
+            precision="bf16" if amp else "fp32",
+        )
+        if improved:
+            save_tensor(ckpt, out / "best.pt")
+        save_tensor(ckpt, out / "latest.pt")
+        (out / "history.json").write_text(json.dumps(history, indent=2) + "\n")
+    print(f"Best EMA validation loss {best:.6f} in {out}", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Train a continuous-text conditional weight flow")
+    parser.add_argument("--config", required=True)
+    parser.add_argument("--resume")
+    parser.add_argument("--device")
+    args = parser.parse_args()
+    train(read_config(args.config), args.resume, args.device)

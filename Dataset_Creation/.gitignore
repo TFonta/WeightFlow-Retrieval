@@ -1,0 +1,11 @@
+/outputs/**
+!/outputs/stage_a/
+!/outputs/stage_a/analysis/
+!/outputs/stage_a/analysis/summary.json
+!/outputs/stage_a/analysis/*.png
+!/outputs/stage_a/analysis/teachers.csv
+!/outputs/stage_a/analysis/teacher_pairs.csv
+!/outputs/stage_a_full/
+!/outputs/stage_a_full/analysis/
+!/outputs/stage_a_full/analysis/summary.json
+!/outputs/stage_a_full/analysis/*.png
