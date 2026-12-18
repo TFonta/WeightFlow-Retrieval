@@ -38,9 +38,8 @@ def mine(cfg, f, h, signature, out):
     gallery = torch.tensor([i for i, v in enumerate(f["image_ids"].tolist()) if v in train])
     mapping = f["caption_to_image"]
     rows = torch.where(torch.isin(mapping, gallery))[0]
-    assert set(f["caption_ids"][rows].tolist()) == {
-        s["sentid"] for r in records for s in r["sentences"]
-    }
+    if set(f["caption_ids"][rows].tolist()) != {s["sentid"] for r in records for s in r["sentences"]}:
+        raise ValueError("Feature cache captions differ from the annotation file")
     seed = cfg["training"]["seed"]
     count = cfg["dataset"]["max_queries"]
     k, limit = opt["caption_neighbors"], opt["max_positive_images"]

@@ -20,6 +20,8 @@ __all__ = ["verify_semantic"]
 
 def verify_semantic(cfg, out):
     """Check a semantic dataset end to end; write ``out/verification.json``."""
+    if not __debug__:
+        raise RuntimeError("Verification relies on assert statements; do not run it with python -O")
     out = Path(out)
     f, h, sig = semantic_inputs(cfg, out)
     mined = mine(cfg, f, h, sig, out)

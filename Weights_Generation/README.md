@@ -40,8 +40,8 @@ A `--checkpoint` directory means its `best.pt`; a file path selects a specific c
 
 ```python
 import torch
-from Weights_Generation.common import retrieval_model, unflatten
-from Weights_Generation.utils.checkpointing import load_generator
+from weightflow.flow.models import load_generator
+from weightflow.mlp import retrieval_model, unflatten
 
 device = "cuda" if torch.cuda.is_available() else "cpu"
 model, ckpt = load_generator("Weights_Generation/outputs/deepweightflow/best.pt", device)

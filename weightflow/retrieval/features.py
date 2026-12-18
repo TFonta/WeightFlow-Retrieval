@@ -3,7 +3,6 @@
 import argparse
 import json
 from importlib.metadata import version
-from pathlib import Path
 
 import torch
 from torch.utils.data import DataLoader

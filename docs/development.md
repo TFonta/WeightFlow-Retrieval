@@ -32,7 +32,7 @@ python tests/golden/record_new.py --out tests/golden/new.pt
 python tests/golden/compare.py tests/golden/old.pt tests/golden/new.pt   # every section must print ok
 ```
 
-`old.pt` is git-ignored. `record_old.py` records it, but uses the pre-refactor config paths and entry points, so it only runs inside a checkout of the `pre-refactor` tag.
+`old.pt` is git-ignored. It was recorded from the `pre-refactor` tag by the phase-0 recorder (`git show fb95390:tests/golden/record_old.py`, run inside a checkout of that tag, since it calls the old entry points). Re-record it only that way; the old folders' code no longer exists on this branch.
 
 ## Formatting and static checks
 

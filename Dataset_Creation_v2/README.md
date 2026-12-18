@@ -4,7 +4,7 @@ Semantic v2 fits four retrieval MLPs per caption with confidence-weighted multi-
 
 ## Code layout
 
-The implementation is the `weightflow.teachers` package, shared with original Stage A: `build.py` (one shard builder for both variants), `trainer.py`, `sampling.py`, `losses.py`, `mining.py`, `verify.py`, `analysis.py`, and `cli.py` for the commands below. Semantic configs are in [configs/teachers/](../configs/teachers/); this folder keeps the `outputs/` artifacts, `PROGRESS.md` (the experiment log, no longer written by code) and thin compatibility wrappers that phase 6 of the refactor removes. The MLP, parameter specification, sampling and tensor storage are shared with original Stage A. Feature extraction continues to use the original Stage A cache.
+The implementation is the `weightflow.teachers` package, shared with original Stage A: `build.py` (one shard builder for both variants), `trainer.py`, `sampling.py`, `losses.py`, `mining.py`, `verify.py`, `analysis.py`, and `cli.py` for the commands below. Semantic configs are in [configs/teachers/](../configs/teachers/); this folder keeps the `outputs/` artifacts and `PROGRESS.md` (the experiment log; no code writes to it). The MLP, parameter specification, sampling and tensor storage are shared with original Stage A. Feature extraction continues to use the original Stage A cache.
 
 ## Run
 

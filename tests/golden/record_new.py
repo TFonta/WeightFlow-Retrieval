@@ -3,33 +3,74 @@
     conda run -n weightflow python tests/golden/record_new.py --out tests/golden/new.pt
     conda run -n weightflow python tests/golden/compare.py tests/golden/old.pt tests/golden/new.pt
 
-Same section names, keys, sizes and seeds as record_old.py. Sections whose stage has not
-moved into ``weightflow`` yet reuse record_old.py's functions.
+Same section names, keys, sizes and seeds as the recorder that produced old.pt from the
+pre-refactor code (``git show fb95390:tests/golden/record_old.py``; it needs a checkout of
+the ``pre-refactor`` tag).
 """
 
 import argparse
+import json
 from copy import deepcopy
 from pathlib import Path
-import sys
 import tempfile
 
 import numpy as np
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import record_old as old  # noqa: E402
+from weightflow.io import load_tensor, read_config
+from weightflow.mlp import RetrievalMLP, flatten, parameter_spec
 
-import json  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
+FEATURES = ROOT / "Dataset_Creation/outputs/stage_a/features.pt"
+SMALL_MANIFEST = ROOT / "Dataset_Creation/outputs/stage_a/manifest.pt"
+TRAIN_ONLY = ROOT / "Dataset_Creation_v2/outputs/stage_a_train_only"
+TIMING_KEYS = {
+    "optimization_seconds",
+    "peak_cuda_bytes",
+    "seconds",
+    "batch_resources",
+    "latency_ms",
+}
 
-from weightflow.io import load_tensor, read_config  # noqa: E402
-from weightflow.mlp import RetrievalMLP, flatten, parameter_spec  # noqa: E402
 
-ROOT, FEATURES, SMALL_MANIFEST, TRAIN_ONLY = (
-    old.ROOT,
-    old.FEATURES,
-    old.SMALL_MANIFEST,
-    old.TRAIN_ONLY,
-)
+def clean(value):
+    """Convert to types loadable with torch.load(weights_only=True); drop timings."""
+    if isinstance(value, dict):
+        return {str(k): clean(v) for k, v in value.items() if k not in TIMING_KEYS}
+    if isinstance(value, (list, tuple)):
+        return [clean(v) for v in value]
+    if isinstance(value, np.ndarray):
+        return torch.from_numpy(value.copy())
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, torch.Tensor):
+        return value.detach().cpu().clone()
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Path):
+        return str(value)
+    raise TypeError(f"Unsupported golden value {type(value)}")
+
+
+def flow_config(scratch, name, **changes):
+    cfg = read_config(ROOT / "configs/flow/residual_flow.yaml")
+    cfg["data"]["weights_path"] = str(SMALL_MANIFEST)
+    cfg["model"].update(hidden_dim=64, residual_blocks=1, time_embedding_dim=16)
+    cfg["model"]["text_condition_dim"] = 32
+    cfg["training"].update(
+        epochs=2,
+        batch_size=256,
+        gradient_accumulation=2,
+        device="cpu",
+        mixed_precision="fp32",
+        output=str(scratch / name),
+    )
+    cfg["generation"].update(integration_steps=4, query_batch_size=16)
+    cfg["evaluation"].update(num_queries=16, neighbor_train_teachers=512, probes=16)
+    cfg["alignment"]["cache"] = str(scratch / "alignment")
+    for section, values in changes.items():
+        cfg[section].update(values)
+    return cfg
 
 
 def stage_a_original(scratch):
@@ -175,7 +216,7 @@ def stage_b(scratch):
     }
     result = {}
     for name, change in variants.items():
-        cfg = old.flow_config(scratch, name, **change)
+        cfg = flow_config(scratch, name, **change)
         train(cfg)
         ckpt = load_tensor(scratch / name / "latest.pt")
         summary_dir = scratch / name / "evaluation"
@@ -194,7 +235,7 @@ def stage_b(scratch):
 
 
 def generation(scratch):
-    from Retrieval.models.generated_retriever import initial_noise
+    from weightflow.retrieval.retriever import initial_noise
     from weightflow.flow.models import load_generator
 
     val = load_tensor(ROOT / "Retrieval/outputs/features/val.pt")
@@ -286,7 +327,6 @@ def stage_c(scratch):
 
 
 SECTIONS = dict(
-    old.SECTIONS,
     stage_a_original=stage_a_original,
     stage_a_semantic=stage_a_semantic,
     stage_a_analysis=stage_a_analysis,
@@ -311,7 +351,7 @@ def main():
         for name in args.only or SECTIONS:
             print(f"== {name}", flush=True)
             torch.manual_seed(0)
-            results[name] = old.clean(SECTIONS[name](scratch / name))
+            results[name] = clean(SECTIONS[name](scratch / name))
             args.out.parent.mkdir(parents=True, exist_ok=True)
             torch.save(results, args.out)
     print(f"Saved {sorted(results)} to {args.out}")

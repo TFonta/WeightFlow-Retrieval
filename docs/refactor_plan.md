@@ -394,6 +394,38 @@ session with "Read docs/refactor_plan.md and do phase N".
 - **Not run**: `pipeline original` (it would retrain), `teachers extract`, `teachers mine`,
   `teachers build-semantic` and `retrieval prepare` on fresh data.
 
+### Phase 6 status: done (2026-12-18)
+
+- **Old code deleted** from `Dataset_Creation/`, `Dataset_Creation_v2/`, `Weights_Generation/`
+  and `Retrieval/` (all shims, scripts, `src/` trees, `__init__.py` files). Each folder now holds
+  only its README, `.gitignore` and `outputs/` (plus `PROGRESS.md` in v2 and
+  `LICENSE-DeepWeightFlow` in `Weights_Generation/`, which `flow/models.py` cites). No tracked
+  or untracked file under any `outputs/` was touched.
+- `tests/golden/record_old.py` removed: it called the old entry points and cannot run on this
+  branch. `old.pt` was recorded from the `pre-refactor` tag with it (`git show
+  fb95390:tests/golden/record_old.py`). `record_new.py` no longer imports it; the few helpers it
+  borrowed (`clean`, `flow_config`, paths) were inlined.
+- Docs: removed the "compatibility wrapper" remarks; the Stage B README example now imports from
+  `weightflow`.
+- **`/code-review` (medium, target `pre-refactor`)** returned eight findings, but all of them
+  describe the deleted code (the diff was read against the old tree). Checked against the new
+  code:
+  - Fixed: verification used bare `assert`s and would write `passed` under `python -O` →
+    `verify_semantic` now refuses to run without assertions, and the mining caption check raises
+    `ValueError`.
+  - Fixed: the semantic comparison took the original B3/B7 plans by position → it now checks
+    that the stored plans start with B3 and B7 (stored file does).
+  - Already handled: bootstrap over empty clusters (opt-in `evaluation.bootstrap: nonempty`, D4),
+    the `sys.path`/`src` collision and the hard-wired `stage_a_train_only` run name (both gone).
+  - Left as is, behaviour preserved: `pipeline semantic` still raises when an existing
+    `latest.pt` has other provenance than the verified train-only corpus (clear message; remove
+    the Stage B output to retrain); teacher candidate width is computed from the configured
+    negative counts (pools always supply them in the shipped configs); individual versus pooled
+    two-stage tails differ only for `top_k` above the pool size, as documented.
+- **Verification**: golden `record_new.py` vs `old.pt`, six sections ok at atol 0; `pytest tests`
+  60 passed; `--help` on all 19 commands; `pipeline semantic` on the completed workspace skips
+  every stage; `retrieval retrieve` with `semantic_full.yaml` returns results.
+
 Exit criteria: all golden checks bit-identical (or within documented float tolerance), real-data
 tests pass, `ruff check` clean, existing checkpoints and selections load without re-running
 any experiment.

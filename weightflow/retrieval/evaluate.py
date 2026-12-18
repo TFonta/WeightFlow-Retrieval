@@ -219,6 +219,8 @@ def compare(cfg, orig):
     out.mkdir(parents=True, exist_ok=True)
     history = read(old / "selection.json")
     original_plans = read(old / "independent_alpha/selection.json")["plans"] + [history["ensemble"]]
+    if [p["method"] for p in original_plans[:2]] != ["B3", "B7"]:
+        raise ValueError("independent_alpha/selection.json must list the B3 and B7 plans first")
     semantic = Retriever(cfg)
     original = Retriever(orig, history["ensemble"]["checkpoint"])
     seeds = cfg["evaluation"]["seeds"]

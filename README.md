@@ -8,7 +8,7 @@ Text-to-image retrieval using neural networks generated from textual queries. Fr
 | B · Train conditional flow models in weight space | `weightflow.flow` | [Weights_Generation](Weights_Generation/README.md) |
 | C · Generate retrieval MLPs, rank images and evaluate retrieval | `weightflow.retrieval` | [Retrieval](Retrieval/README.md) |
 
-All code lives in the installable `weightflow/` package; shared pieces (`io`, `coco`, `clip`, `mlp`) sit at its top level. The four stage folders keep their README results and their `outputs/` artifacts. Their remaining Python files are thin compatibility wrappers that phase 6 of the [refactor plan](docs/refactor_plan.md) deletes.
+All code lives in the installable `weightflow/` package; shared pieces (`io`, `coco`, `clip`, `mlp`) sit at its top level. The four stage folders hold only their READMEs (design notes and results) and their `outputs/` artifacts; there is no code in them.
 
 ## Setup
 
