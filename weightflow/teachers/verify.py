@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from weightflow.flow.corpus import TeacherCorpus
 from weightflow.io import REPO_ROOT, device_for, load_tensor, read_config
 from weightflow.mlp import RetrievalMLP, batched_forward
 from weightflow.teachers.build import semantic_inputs
@@ -102,12 +103,6 @@ def verify_semantic(cfg, out):
     torch.testing.assert_close(grad[0, :-1], (probs - target[0, :-1]) / tau)
     assert grad[0, -1] == 0
     if (out / "manifest.pt").exists():
-        # TODO phase 3: import TeacherCorpus from weightflow.flow once Stage B moves.
-        import sys
-
-        sys.path.insert(0, str(REPO_ROOT))
-        from Weights_Generation.data.weight_dataset import TeacherCorpus
-
         conf = read_config(REPO_ROOT / "Weights_Generation/configs/residual_flow.yaml")
         conf["data"]["weights_path"] = str(out / "manifest.pt")
         corpus = TeacherCorpus(conf)

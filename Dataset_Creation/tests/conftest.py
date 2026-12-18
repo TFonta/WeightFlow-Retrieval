@@ -1,12 +1,7 @@
-from pathlib import Path
-import sys
-
 import pytest
 import torch
 
-# TODO phase 3: port these tests to weightflow (they still cover the old WeightDataset).
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.utils.io import load_tensor, path_of, read_config
+from weightflow.io import load_tensor, path_of, read_config
 
 
 def pytest_addoption(parser):

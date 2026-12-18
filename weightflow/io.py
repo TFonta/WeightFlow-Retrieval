@@ -19,6 +19,7 @@ __all__ = [
     "load_tensor",
     "save_json",
     "write_csv",
+    "resolve",
 ]
 
 
@@ -80,3 +81,8 @@ def write_csv(rows, path):
 # Repository checkout that holds configs and outputs (editable install). Relative paths in
 # the semantic Stage A and Stage B/C configs are resolved against it until configs move.
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def resolve(path):
+    """Resolve a repo-relative (or ``~``) path against the repository root."""
+    return REPO_ROOT / Path(path).expanduser()

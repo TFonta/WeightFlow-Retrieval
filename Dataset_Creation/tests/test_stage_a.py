@@ -5,12 +5,10 @@ from copy import deepcopy
 import numpy as np
 import torch
 
-from src.data.sampling import candidate_pools, step_candidates
-from src.data.weights import WeightDataset
-from src.models.parameter_spec import flatten, unflatten
-from src.models.retrieval_mlp import RetrievalMLP
-from src.training.teacher_trainer import teacher_rng, train_batch
-from src.utils.io import load_tensor
+from weightflow.io import load_tensor
+from weightflow.mlp import RetrievalMLP, flatten, unflatten
+from weightflow.teachers.sampling import candidate_pools, step_candidates
+from weightflow.teachers.trainer import teacher_rng, train_teachers
 
 
 def test_feature_integrity(features):
@@ -54,7 +52,8 @@ def test_serialization_and_partitions(config, directory, manifest):
         squares += train.square().sum(0)
     stats = manifest["normalization"]
     mean = sums / count
-    assert count == len(WeightDataset(directory / "manifest.pt")) == stats["count"]
+    trainable = manifest["teacher_valid_mask"] & ~manifest["validation_mask"][:, None]
+    assert count == int(trainable.sum()) == stats["count"]
     torch.testing.assert_close(stats["weights_mean"], mean.float())
     torch.testing.assert_close(
         stats["weight_residuals_mean"], (mean - manifest["reference_weights"]).float()
@@ -65,15 +64,6 @@ def test_serialization_and_partitions(config, directory, manifest):
         atol=1e-7,
         rtol=1e-5,
     )
-    lazy = WeightDataset(
-        directory / "manifest.pt", partition="validation", residual=True, normalize=True
-    )
-    if packed:
-        full = WeightDataset(
-            directory / "weights.pt", partition="validation", residual=True, normalize=True
-        )
-        for i in [0, len(full) - 1] if len(full) else []:
-            torch.testing.assert_close(lazy[i], full[i], rtol=0, atol=0)
 
 
 def test_sampling_and_independent_adam(config, manifest, features):
@@ -102,7 +92,7 @@ def test_sampling_and_independent_adam(config, manifest, features):
     model = RetrievalMLP(images.shape[-1], t["hidden_dims"]).double()
     # Float64 isolates optimizer independence from cancellation in the additive output bias.
     images = images.double()
-    actual, mask, _, _ = train_batch(
+    trained = train_teachers(
         model,
         spec,
         ref,
@@ -110,9 +100,10 @@ def test_sampling_and_independent_adam(config, manifest, features):
         query.expand(2, -1),
         [pool] * 2,
         keys,
-        torch.arange(min(len(images), 16)),
         cfg,
+        probe_indices=torch.arange(min(len(images), 16)),
     )
+    actual, mask = trained.weights[0], trained.valid[0]
     assert mask.all()
     for j, key in enumerate(keys):
         model.load_state_dict(unflatten(ref, spec))
@@ -171,9 +162,9 @@ def test_scalar_replay(config, directory, manifest, features):
 
 
 def test_multi_positive_loss_on_repeated_coco_caption(config, features):
-    from src.data.sampling import pack_candidates
-    from src.training.build import query_positives
-    from src.training.losses import ranking_loss
+    from weightflow.teachers.build import query_positives
+    from weightflow.teachers.losses import ranking_loss
+    from weightflow.teachers.sampling import pack_candidates
 
     # Find a text that COCO annotates on two distinct images.
     seen = {}

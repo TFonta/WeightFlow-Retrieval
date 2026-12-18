@@ -5,22 +5,13 @@ from copy import deepcopy
 import pytest
 import torch
 
-from Weights_Generation import train as training
-from Weights_Generation.common import (
-    flatten,
-    load_tensor,
-    read_config,
-    resolve,
-    retrieval_model,
-    unflatten,
-)
-from Weights_Generation.data.weight_dataset import TeacherCorpus
-from Weights_Generation.flow_matching.objectives import loss
-from Weights_Generation.flow_matching.solvers import integrate
-from Weights_Generation.models.generator import WeightFlow
-from Weights_Generation.preprocessing.normalization import fit, inverse, normalize
-from Weights_Generation.preprocessing.pca import fit_pca
-from Weights_Generation.preprocessing.weight_alignment import align
+from weightflow.flow import train as training
+from weightflow.flow.corpus import TeacherCorpus
+from weightflow.flow.matching import integrate, loss
+from weightflow.flow.models import WeightFlow
+from weightflow.flow.preprocessing import align, fit, fit_pca, inverse, normalize
+from weightflow.io import load_tensor, read_config, resolve
+from weightflow.mlp import flatten, retrieval_model, unflatten
 
 
 @pytest.fixture(scope="module")

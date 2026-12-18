@@ -19,6 +19,8 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import record_old as old  # noqa: E402
 
+import json  # noqa: E402
+
 from weightflow.io import load_tensor, read_config  # noqa: E402
 from weightflow.mlp import RetrievalMLP, flatten, parameter_spec  # noqa: E402
 
@@ -155,11 +157,70 @@ def stage_a_semantic(scratch):
     return result
 
 
+def stage_b(scratch):
+    from weightflow.flow.evaluate import evaluate
+    from weightflow.flow.train import train
+
+    variants = {
+        "residual_per_layer": {},
+        "deepweightflow_pca_global": dict(
+            model=dict(architecture="deepweightflow_mlp"),
+            data=dict(normalization="global"),
+            pca=dict(enabled=True, n_components=16, oversampling=8),
+        ),
+        "aligned_absolute": dict(
+            data=dict(use_residual_weights=False, normalization="per_parameter"),
+            alignment=dict(enabled=True, max_iterations=2),
+        ),
+    }
+    result = {}
+    for name, change in variants.items():
+        cfg = old.flow_config(scratch, name, **change)
+        train(cfg)
+        ckpt = load_tensor(scratch / name / "latest.pt")
+        summary_dir = scratch / name / "evaluation"
+        evaluate(scratch / name / "best.pt", summary_dir, "cpu")
+        summary = json.loads((summary_dir / "summary.json").read_text())
+        result[name] = dict(
+            history=[{k: v for k, v in row.items() if k != "seconds"} for row in ckpt["history"]],
+            preprocessing=ckpt["preprocessing"],
+            ema=ckpt["ema"],
+            field=ckpt["field"],
+            dataset_statistics=ckpt["dataset_statistics"],
+            split_id=ckpt["split_id"],
+            evaluation=summary,
+        )
+    return result
+
+
+def generation(scratch):
+    from Retrieval.models.generated_retriever import initial_noise
+    from weightflow.flow.models import load_generator
+
+    val = load_tensor(ROOT / "Retrieval/outputs/features/val.pt")
+    q, ids = val["queries"][:4], val["query_ids"][:4]
+    result = {}
+    for path in (
+        "Weights_Generation/outputs/semantic_full/best.pt",
+        "Weights_Generation/outputs/pca_flow/best.pt",
+        "Weights_Generation/outputs/deepweightflow/best.pt",
+    ):
+        model, ckpt = load_generator(ROOT / path, torch.device("cpu"))
+        std = ckpt["config"]["flow_matching"]["source_std"]
+        noise = initial_noise(ids, 3, model.dim, 42, std, torch.device("cpu"))
+        euler = model.generate(q, 3, 5, "euler", initial_noise=noise)
+        rk4, path_rk4 = model.generate(q, 3, 3, "rk4", initial_noise=noise, trajectory=True)
+        result[path] = dict(noise=noise, euler=euler, rk4=rk4, rk4_trajectory=path_rk4)
+    return result
+
+
 SECTIONS = dict(
     old.SECTIONS,
     stage_a_original=stage_a_original,
     stage_a_semantic=stage_a_semantic,
     stage_a_analysis=stage_a_analysis,
+    stage_b=stage_b,
+    generation=generation,
 )
 
 

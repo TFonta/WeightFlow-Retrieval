@@ -261,6 +261,35 @@ session with "Read docs/refactor_plan.md and do phase N".
   different things (oracle ranks/probe diversity vs. held-out pseudo-positive retrieval); merging
   them further is optional.
 
+### Phase 3 status: done (2026-12-18)
+
+- New `weightflow/flow/`: `corpus.py` (`TeacherCorpus`), `preprocessing.py` (Git Re-Basin
+  `align`, normalization `fit`/`normalize`/`inverse`, `fit_pca`), `models.py` (`Conditioning`,
+  `ConditionalMLP`, `FilmBlock`, `ResidualMLP`, `WeightFlow`, `load_generator`), `matching.py`
+  (`source`, `loss`, `integrate`), `train.py`, `evaluate.py`, `generate.py`, plus `plots.py`
+  (the evaluation figures, moved as-is; not in the target layout). Code moved without changes to
+  the math; `train`, `evaluate` and `generate` now expose a `main()` for the CLI.
+- Every old `Weights_Generation/*` module is a re-export shim; the three scripts
+  (`train.py`, `evaluate.py`, `generate.py`) just call `main()` and no longer touch `sys.path`.
+  `weightflow.io.resolve` replaces `Weights_Generation.common.resolve` (same repo-root semantics).
+- `WeightDataset` is deleted (Stage A `src/data/weights.py` keeps only the `normalization`
+  shim). The two Stage A tests that used it now check the training count from the manifest
+  mask; the lazy-vs-consolidated item comparison is dropped (the tests already assert
+  shard == consolidated tensors).
+- Tests ported to the new API (no `sys.path`, no `src.*`): `Dataset_Creation/tests/*` use
+  `weightflow.teachers`; `Weights_Generation/tests` use `weightflow.flow` (the resume test patches
+  `weightflow.flow.train.TeacherCorpus/save_tensor`). Their location moves in phase 5.
+- `weightflow/teachers/verify.py` imports `TeacherCorpus` directly (no `sys.path` hack).
+- Golden: `record_new.py` now uses `weightflow.flow` for the `stage_b` and `generation` sections
+  (generation loads three real `best.pt` files); only `stage_c` still goes through `Retrieval`.
+  It and `record_old.py` (through the shims) match `old.pt` in all 6 sections at atol 0.
+  All six existing `best.pt` checkpoints load with the new `load_generator`.
+- Verification: `pytest Weights_Generation/tests Retrieval/tests` 24 passed; `pytest
+  Dataset_Creation/tests` (from `Dataset_Creation/`) 5 passed; `--help` ok on all 15 CLIs.
+- `generate.py --query ...` (real CLIP + `residual_flow/best.pt`, CPU) writes weights identical to the
+  `pre-refactor` script's. Not exercised: `TeacherCorpus` on the full semantic manifests (same code,
+  only its imports changed).
+
 Exit criteria: all golden checks bit-identical (or within documented float tolerance), real-data
 tests pass, `ruff check` clean, existing checkpoints and selections load without re-running
 any experiment.
