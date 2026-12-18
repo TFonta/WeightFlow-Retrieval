@@ -317,7 +317,7 @@ def stage_c(scratch):
     data = cache_split(cfg, "val")
     rows = torch.randperm(len(data["queries"]), generator=torch.Generator().manual_seed(0))[:256]
     rows = rows.sort().values
-    base = dict(defaults(cfg), pool=100)
+    base = dict(defaults(cfg, getattr(rt, "alpha", None)), pool=100)
     plans = []
     for mode in ("exhaustive", "two_stage"):
         for i in range(1, 10):

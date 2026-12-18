@@ -13,7 +13,7 @@ import time
 import torch
 
 from Weights_Generation.common import read_config
-from Retrieval.evaluation.protocol import signature as retrieval_signature
+from weightflow.retrieval.experiment import signature_ok
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -260,8 +260,10 @@ def run_stage_c():
     if not (
         report.exists()
         and (result / "REPORT.md").exists()
-        and json.loads(report.read_text()).get("semantic_signature")
-        == retrieval_signature(read_config(STAGE_C_CONFIG))
+        and signature_ok(
+            json.loads(report.read_text()).get("semantic_signature"),
+            read_config(STAGE_C_CONFIG),
+        )
     ):
         command("stage_c_fixed_protocol", [ROOT / "Retrieval/evaluate_semantic_locked.py"])
     with (V2 / "PROGRESS.md").open("a") as notes:

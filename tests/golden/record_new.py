@@ -214,6 +214,77 @@ def generation(scratch):
     return result
 
 
+
+def stage_c(scratch):
+    from weightflow.retrieval.experiment import defaults, run_group, shuffle_queries
+    from weightflow.retrieval.features import cache_split
+    from weightflow.retrieval.metrics import bootstrap_intervals, paired_intervals, recall_hits
+    from weightflow.retrieval.retriever import Retriever
+    from weightflow.retrieval.scoring import GalleryIndex
+
+    # Multithreaded CPU GEMMs change reduction order between runs (~1e-8, enough to
+    # flip a near-tie rank). One thread makes this section bitwise reproducible.
+    torch.set_num_threads(1)
+    cfg = read_config(ROOT / "Retrieval/configs/retrieval.yaml")
+    cfg["execution"]["device"] = "cpu"
+    rt = Retriever(cfg)
+    data = cache_split(cfg, "val")
+    rows = torch.randperm(len(data["queries"]), generator=torch.Generator().manual_seed(0))[:256]
+    rows = rows.sort().values
+    base = dict(defaults(cfg, rt.alpha), pool=100)
+    plans = []
+    for mode in ("exhaustive", "two_stage"):
+        for i in range(1, 10):
+            if i == 6 and not rt.null_trained:
+                continue
+            plan = dict(base, method=f"B{i}", mode=mode)
+            if i == 7:
+                plan["k"] = 1
+            plans.append(plan)
+    result = dict(rows=rows, plans=plans, groups=[])
+    for item, ranks in run_group(rt, data, rows, plans, 42, measure_diversity=True, keep_ranks=True):
+        result["groups"].append(dict(record=item, ranks=ranks))
+
+    q, ids = data["queries"][rows[:8]], data["query_ids"][rows[:8]]
+    images = data["images"]
+    retrieved = {}
+    for mode, individual in (("exhaustive", False), ("two_stage", False), ("two_stage", True)):
+        c = deepcopy(cfg)
+        c["retrieval"].update(mode=mode, candidate_pool_size=50)
+        engine = Retriever(c, stage=rt.stage)
+        out = engine.retrieve(q, ids, images, seed=42, top_k=10, individual=individual)
+        retrieved[f"{mode}_individual_{individual}"] = out
+    result["retrieve"] = retrieved
+    result["faiss_search"] = GalleryIndex(images, "faiss").search(q, 50, 1024)
+    result["torch_search"] = GalleryIndex(images, "torch").search(q, 50, 1024)
+    result["shuffle"] = shuffle_queries(q, 42)
+
+    # Paired statistics on the saved semantic test ranks.
+    test = cache_split(cfg, "test")
+    folder = ROOT / "Retrieval/outputs/semantic_full/comparison"
+    seeds = [42, 43, 44]
+    ranks = {}
+    for seed in seeds:
+        with np.load(folder / f"test_{seed}.npz") as arrays:
+            for name in arrays.files:
+                ranks[name, seed] = arrays[name]
+    pairs = [("semantic_B8", "original_B8"), ("semantic_B8", "CLIP")]
+    positives = test["positives"].numpy()
+    unseen = np.zeros(len(positives), dtype=bool)
+    unseen[::3] = True
+    result["paired_all"] = paired_intervals(ranks, positives, len(test["images"]), pairs, seeds)
+    result["paired_masked"] = paired_intervals(
+        ranks, positives, len(test["images"]), pairs, seeds, mask=unseen, subset="unseen"
+    )
+    delta = 100 * np.mean(
+        [recall_hits(ranks["semantic_B8", s]) - recall_hits(ranks["CLIP", s]) for s in seeds], 0
+    )
+    result["bootstrap_1329"] = bootstrap_intervals(
+        delta[None], positives, positives.max() + 1, np.random.default_rng(1329)
+    )
+    return result
+
+
 SECTIONS = dict(
     old.SECTIONS,
     stage_a_original=stage_a_original,
@@ -221,6 +292,7 @@ SECTIONS = dict(
     stage_a_analysis=stage_a_analysis,
     stage_b=stage_b,
     generation=generation,
+    stage_c=stage_c,
 )
 
 

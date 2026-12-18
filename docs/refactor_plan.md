@@ -290,6 +290,56 @@ session with "Read docs/refactor_plan.md and do phase N".
   `pre-refactor` script's. Not exercised: `TeacherCorpus` on the full semantic manifests (same code,
   only its imports changed).
 
+### Phase 4 status: done (2026-12-18)
+
+- New `weightflow/retrieval/`: `scoring.py` (`ScoreAccumulator`, `cosine`, `score_gallery`,
+  `streaming_topk`, `GalleryIndex`), `metrics.py` (`positive_rank`, `metrics`, `diversity`,
+  bootstrap statistics), `features.py` (val/test cache, audit, `prepare`), `retriever.py`,
+  `experiment.py` (`run_group`, `benchmark`, plans, fingerprints), `select.py` (validation
+  sweeps + independent-alpha controls), `evaluate.py` (test evaluation + comparison mode),
+  `retrieve.py` (query CLI) and `plots.py` (figures; not in the target layout).
+- **Drivers merged (D1)**: `run_ablations` and `alpha_controls` are `select`/`alpha_controls`
+  in `select.py`; `evaluate` and `evaluate_semantic_locked` are `evaluate`/`compare` in
+  `evaluate.py` (`evaluate.py --config semantic.yaml --compare-with baseline.yaml`).
+  `compare` takes both configs as arguments (no hard-coded paths) and derives the report's
+  counts (captions, images, corpus sizes, seed count) from the data instead of embedding
+  them; the locked-ensemble assertion now compares against the semantic config.
+  `compare_semantic_full.py` is deleted. The old drivers remain as thin scripts, and
+  `Retrieval/evaluate_semantic_locked.py` still runs the semantic comparison with no arguments.
+- **Bugs**: 5 (opt-in, D4): `evaluation.bootstrap: nonempty` resamples only image clusters
+  that have queries; the key is absent in existing configs (legacy behavior, and their
+  fingerprints stay unchanged), and the mode is recorded in `protocol.json` /
+  `comparison.json`. 6: `Retriever` no longer writes `alpha` into the config; it exposes
+  `Retriever.alpha`, `defaults(cfg, alpha)` takes it explicitly, and `signature` resolves a null
+  alpha itself, so it no longer depends on call order (the stored fingerprints were computed after the
+  mutation, and still match). 7: `Encoder` and `generate.encode_text` use the Stage A config's
+  `clip.openai_cache_dir` (`weightflow.clip.clip_cache_dir`). 8: `content_signature` hashes the
+  config and the SHA-256 of each artifact; new runs write it (`current_signature`), and
+  `signature_ok` accepts either kind, so existing `selection.json`, sweep CSVs and
+  `comparison.json` keep validating (checked on the real files). 11: `evaluate` loads
+  Stage A once and builds one `Retriever` from the selected checkpoint. 12: the drivers use the
+  atomic `save_json`/`write_csv` from phase 1.
+- Old `Retrieval/*` modules are re-export shims (old signatures kept, incl. `write_frame`),
+  so `record_old.py` still runs; its stage C section now passes the resolved alpha
+  (`getattr(rt, "alpha", None)`) to `defaults`. The scripts need no `sys.path` hack any more
+  and `Dataset_Creation_v2/src/pipeline.py` uses `signature_ok`. Retrieval tests use the new API;
+  new `Retrieval/tests/test_protocol.py` covers fingerprints, the no-mutation fix, the
+  bootstrap option and the atomic writers.
+- Golden: `record_new.py` now covers all six sections with the new package; it and
+  `record_old.py` (via shims) match `old.pt` at atol 0. `pytest Weights_Generation/tests
+  Retrieval/tests` 30 passed; `pytest Dataset_Creation/tests` 5 passed; `--help` ok on all CLIs.
+- **Driver-level check on the GPU** (new `prepare` -> `select` -> `evaluate` val/test ->
+  `compare`, written to scratch directories, compared with the existing outputs):
+  - Every sweep CSV, the comparison tables, all comparison rank arrays and the report text are
+    identical (apart from timing and a new `incremental_peak_mib` column in old sweeps).
+  - `select` picked pool 500 instead of the stored 1000: the quality columns are identical and the
+    tie-break is by measured latency (0.221 vs 0.224 ms), so it varies between runs. Not a regression, but
+    a reason to keep `selection.json` files rather than regenerating them.
+  - Re-running val and test with the *existing* selection locked: all 57 rank arrays per split,
+    `per_seed.csv`, `paired.csv`, `summary.csv` and `protocol.json` match exactly.
+- Docs not updated: `README.md`, `Retrieval/README.md`, `docs/code-guide.md` and `docs/development.md`
+  still describe `compare_semantic_full.py` and the old module layout. They are rewritten in phase 5.
+
 Exit criteria: all golden checks bit-identical (or within documented float tolerance), real-data
 tests pass, `ruff check` clean, existing checkpoints and selections load without re-running
 any experiment.

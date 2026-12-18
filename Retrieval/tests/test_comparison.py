@@ -3,8 +3,8 @@
 import numpy as np
 import pandas as pd
 
-from Retrieval.evaluation.comparison import bootstrap_intervals, paired_intervals, recall_hits
-from Weights_Generation.common import resolve
+from weightflow.io import resolve
+from weightflow.retrieval.metrics import bootstrap_intervals, paired_intervals, recall_hits
 
 
 def test_original_bootstrap_matches_saved_results():

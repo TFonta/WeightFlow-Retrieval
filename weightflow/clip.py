@@ -23,6 +23,7 @@ __all__ = [
     "load_clip",
     "encode_batches",
     "extract_features",
+    "clip_cache_dir",
     "DEFAULT_OPENAI_CACHE",
 ]
 
@@ -52,6 +53,11 @@ class CocoImages(Dataset):
             source = io.BytesIO(self.archives[folder].read(f"{folder}/{name}"))
         with Image.open(source) as image:
             return self.transform(image.convert("RGB"))
+
+
+def clip_cache_dir(stage_metadata):
+    """OpenAI weights cache used by Stage A, from its stored config (None if unknown)."""
+    return stage_metadata.get("config", {}).get("clip", {}).get("openai_cache_dir")
 
 
 def load_clip(backbone, pretrained, device, cache_dir=None):

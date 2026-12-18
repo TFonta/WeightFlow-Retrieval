@@ -5,15 +5,18 @@ import numpy as np
 import pytest
 import torch
 from scipy.stats import spearmanr
-from Retrieval.data import cache_split
-from Retrieval.evaluation.diversity import diversity
-from Retrieval.evaluation.experiment import shuffle_queries
-from Retrieval.evaluation.metrics import metrics, positive_rank
-from Retrieval.models.generated_retriever import Retriever, initial_noise
-from Retrieval.utils.aggregation import ScoreAccumulator
-from Retrieval.utils.indexing import GalleryIndex
-from Retrieval.utils.scoring import cosine, mlp_scores, score_gallery
-from Weights_Generation.common import read_config, resolve, load_tensor, retrieval_model, unflatten
+from weightflow.io import load_tensor, read_config, resolve
+from weightflow.mlp import mlp_scores, retrieval_model, unflatten
+from weightflow.retrieval.experiment import shuffle_queries
+from weightflow.retrieval.features import cache_split
+from weightflow.retrieval.metrics import diversity, metrics, positive_rank
+from weightflow.retrieval.retriever import Retriever, initial_noise
+from weightflow.retrieval.scoring import (
+    GalleryIndex,
+    ScoreAccumulator,
+    cosine,
+    score_gallery,
+)
 
 
 @pytest.fixture(scope="module")
