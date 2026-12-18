@@ -1,52 +1,23 @@
 """Frozen held-out features and cross-stage provenance checks."""
 
 import json
-from pathlib import Path
 from importlib.metadata import version
 
-import open_clip
 import torch
-from open_clip.openai import load_openai_model
-from open_clip.transform import image_transform
-from torch.nn.functional import normalize
 from torch.utils.data import DataLoader
 
 from Weights_Generation.common import device_for, load_tensor, resolve, save_tensor
 from Weights_Generation.data.weight_dataset import TeacherCorpus
-from src.data.features import CocoImages
-from src.utils.io import file_digest
+from weightflow.clip import Clip, CocoImages
+from weightflow.coco import split_records
+from weightflow.io import file_digest
 
 
-class Encoder:
-    def __init__(self, encoder, device):
-        self.device = device
-        name, tag = encoder["backbone"], encoder["pretrained"]
-        if tag == "openai":
-            self.model = load_openai_model(
-                name,
-                precision="fp32",
-                device=device,
-                cache_dir=str(Path("~/.cache/clip").expanduser()),
-            )
-            v = self.model.visual
-            self.transform = image_transform(
-                v.image_size, is_train=False, mean=v.image_mean, std=v.image_std
-            )
-        else:
-            self.model, _, self.transform = open_clip.create_model_and_transforms(
-                name, pretrained=tag, device=device
-            )
-        self.model.eval().requires_grad_(False)
-        self.tokenize = open_clip.get_tokenizer(name)
+class Encoder(Clip):
+    """CLIP encoder built from Stage A encoder metadata."""
 
-    @torch.inference_mode()
-    def encode(self, inputs, text=False):
-        if text:
-            inputs = self.tokenize(inputs)
-        with torch.autocast(self.device.type, enabled=self.device.type == "cuda"):
-            method = self.model.encode_text if text else self.model.encode_image
-            result = method(inputs.to(self.device, non_blocking=True))
-        return normalize(result.float())
+    def __init__(self, encoder, device, cache_dir=None):
+        super().__init__(encoder["backbone"], encoder["pretrained"], device, cache_dir)
 
 
 def cache_split(cfg, split):
@@ -69,19 +40,7 @@ def cache_split(cfg, split):
         if existing["provenance"] != signature:
             raise ValueError(f"Incompatible feature cache {path}")
         return existing
-    with annotation.open() as stream:
-        rows = [r for r in json.load(stream)["images"] if r["split"] == split]
-    paths = [(r["filepath"], r["filename"]) for r in rows]
-    ids = torch.tensor([r["cocoid"] for r in rows])
-    captions, query_ids, positives = [], [], []
-    for i, r in enumerate(rows):
-        for s in r["sentences"]:
-            captions.append(s["raw"])
-            query_ids.append(s["sentid"])
-            positives.append(i)
-    query_ids = torch.tensor(query_ids)
-    if not len(ids) or len(ids.unique()) != len(ids) or len(query_ids.unique()) != len(query_ids):
-        raise ValueError("Missing or repeated Karpathy IDs")
+    paths, ids, captions, query_ids, positives = split_records(annotation, split)
     device = device_for(cfg["execution"]["device"])
     enc = Encoder(meta, device)
     b = data["extraction_batch"]
@@ -105,7 +64,7 @@ def cache_split(cfg, split):
         captions=captions,
         image_ids=ids,
         query_ids=query_ids,
-        positives=torch.tensor(positives),
+        positives=positives,
     )
     save_tensor(result, path)
     print(f"Cached {split}: {len(ids)} images, {len(q)} captions", flush=True)

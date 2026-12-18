@@ -4,6 +4,7 @@ import sys
 import pytest
 import torch
 
+# TODO phase 2: drop once the old `src.*` imports are gone.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.utils.io import load_tensor, path_of, read_config
 

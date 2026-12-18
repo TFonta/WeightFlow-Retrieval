@@ -1,37 +1,6 @@
 import torch
-import torch.nn.functional as F
-from Weights_Generation.common import unflatten
+from weightflow.mlp import mlp_scores  # noqa: F401
 from Retrieval.utils.aggregation import ScoreAccumulator
-
-
-def mlp_scores(weights, images, spec):
-    """Score [B, K, P] networks on shared [I, D] or per-query [B, I, D] images.
-
-    Return [B, K, I] raw MLP scores. Fusing the first linear operation across
-    replicas avoids copying image embeddings; subsequent layers retain the
-    original Linear/GELU ordering and parameter layout.
-    """
-    batch_size, num_models, _ = weights.shape
-    parameters = unflatten(weights, spec)
-    layer_names = [p["name"][:-7] for p in spec if p["name"].endswith(".weight")]
-    layer_weights = parameters[layer_names[0] + ".weight"]
-    hidden_dim = layer_weights.shape[-2]
-    if images.ndim == 2:
-        activations = (layer_weights.reshape(-1, layer_weights.shape[-1]) @ images.T).reshape(
-            batch_size, num_models, hidden_dim, -1
-        )
-    else:
-        activations = torch.bmm(layer_weights.flatten(1, 2), images.transpose(1, 2)).reshape(
-            batch_size, num_models, hidden_dim, -1
-        )
-    activations = activations + parameters[layer_names[0] + ".bias"][..., None]
-    for name in layer_names[1:]:
-        layer_weights = parameters[name + ".weight"]
-        activations = torch.bmm(
-            layer_weights.flatten(0, 1), F.gelu(activations).flatten(0, 1)
-        ).reshape(batch_size, num_models, layer_weights.shape[-2], -1)
-        activations = activations + parameters[name + ".bias"][..., None]
-    return activations.squeeze(2).float()
 
 
 def cosine(q, images, chunk):

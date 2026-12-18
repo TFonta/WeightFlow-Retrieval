@@ -2,6 +2,7 @@ import argparse
 from pathlib import Path
 import sys
 
+# TODO phase 2: drop once the old `src.*` imports are gone.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src.evaluation.analysis import analyze
 

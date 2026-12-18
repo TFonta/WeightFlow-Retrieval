@@ -4,12 +4,13 @@
 import sys
 from pathlib import Path
 
+from weightflow.io import device_for, digest, load_tensor, read_config, save_tensor
+from weightflow.mlp import RetrievalMLP, batched_forward, flatten, retrieval_model, unflatten
+
 ROOT = Path(__file__).resolve().parents[1]
+# TODO phase 2: still needed for the old `src.data.weights` import below.
 sys.path.insert(0, str(ROOT / "Dataset_Creation"))
-from src.models.parameter_spec import batched_forward, flatten, unflatten
-from src.models.retrieval_mlp import RetrievalMLP
 from src.data.weights import normalization as stage_a_moments
-from src.utils.io import device_for, digest, load_tensor, read_config, save_tensor
 
 __all__ = [
     "batched_forward",
@@ -28,8 +29,3 @@ __all__ = [
 
 def resolve(path):
     return ROOT / Path(path).expanduser()
-
-
-def retrieval_model(spec):
-    matrices = [field["shape"] for field in spec if field["name"].endswith(".weight")]
-    return RetrievalMLP(matrices[0][1], [shape[0] for shape in matrices[:-1]])

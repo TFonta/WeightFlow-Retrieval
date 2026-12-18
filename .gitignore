@@ -39,3 +39,4 @@ venv/
 *.tgz
 
 # Stage-specific ignore files allow selected experiment reports.
+*.egg-info/

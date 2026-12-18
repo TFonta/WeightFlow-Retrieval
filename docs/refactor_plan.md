@@ -179,6 +179,38 @@ session with "Read docs/refactor_plan.md and do phase N".
   calling the new package, then compare. Exact equality is the target; any tolerance must
   be justified in the commit message.
 
+### Phase 1 status: done (2026-12-18)
+
+- `pyproject.toml` now has a `[project]` section (setuptools, package `weightflow` only; ruff
+  config kept). Installed with `pip install -e .` in the `weightflow` env.
+- New modules, code moved verbatim (no math changes):
+  - `weightflow/io.py`: `read_config`, `path_of`, `device_for`, `digest`, `file_digest`,
+    `save_tensor`/`load_tensor`, plus atomic `save_json` / `write_csv` (unique
+    `NamedTemporaryFile` in the target dir; bug 12 fixed for the Stage C drivers, which now use them).
+  - `weightflow/coco.py`: `training_records` (train/restval) and `split_records` (val/test).
+  - `weightflow/clip.py`: `load_clip` (one loader, cache dir is an argument), `Clip`
+    (normalized encoder), `CocoImages`, `encode_batches`.
+  - `weightflow/mlp.py`: `RetrievalMLP`, `parameter_spec`, `flatten`, `unflatten`,
+    `batched_forward`, `mlp_scores`, `retrieval_model`.
+- Old modules are shims or thin callers: `src/utils/io.py`, `src/models/{parameter_spec,retrieval_mlp}.py`,
+  `src/data/features.py` (`extract` uses `load_clip`/`encode_batches`), `Retrieval/data.py`
+  (`Encoder` subclasses `Clip`; `cache_split` uses `split_records`), `Retrieval/utils/scoring.py`
+  (re-exports `mlp_scores`), `Weights_Generation/common.py`, `Weights_Generation/generate.py::encode_text`,
+  `Retrieval/evaluation/experiment.py` (`save_json`, `write_frame` come from `weightflow.io`).
+- Bug 13 is fixed (`weight_dataset.py` imports `file_digest` from `weightflow.io`). Bug 7 is fixed
+  in the loader; the Retrieval/generate callers still pass no cache dir, so they keep
+  `~/.cache/clip` (same as before). Wiring the config value through is phase 4.
+- `sys.path` hacks remain where old `src.*` imports need them (marked `TODO phase 2`):
+  `Weights_Generation/common.py` (`src.data.weights`), `Dataset_Creation_v2/src/utils/io.py`,
+  `Dataset_Creation/scripts/*.py`, `Dataset_Creation/tests/conftest.py`. The `Weights_Generation`/`Retrieval`
+  scripts still insert the repo root because those folders are not part of the installed package yet.
+- Verification: golden `old.pt` vs `new.pt` all 6 sections `ok` at atol 0; `pytest Weights_Generation/tests
+  Retrieval/tests` 24 passed; `pytest Dataset_Creation/tests` 5 passed; `--help` ok on all 15 CLIs.
+  The new `Clip` encoder matches the old inline loading bit-for-bit on the real Stage A encoder
+  (ViT-B-32/openai).
+- Not exercised by any test: the cold paths of `extract_features` and `cache_split` (image
+  extraction from disk); they were refactored mechanically and are untested end to end.
+
 Exit criteria: all golden checks bit-identical (or within documented float tolerance), real-data
 tests pass, `ruff check` clean, existing checkpoints and selections load without re-running
 any experiment.

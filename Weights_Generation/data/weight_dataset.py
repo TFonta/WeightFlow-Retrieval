@@ -10,7 +10,7 @@ from Weights_Generation.common import (
     retrieval_model,
     save_tensor,
 )
-from src.utils.io import file_digest
+from weightflow.io import file_digest
 from Weights_Generation.preprocessing.weight_alignment import align
 
 

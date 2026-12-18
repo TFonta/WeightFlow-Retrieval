@@ -13,26 +13,13 @@ from Weights_Generation.common import device_for, resolve, save_tensor, unflatte
 from Weights_Generation.data.weight_dataset import TeacherCorpus
 from Weights_Generation.flow_matching.objectives import source
 from Weights_Generation.utils.checkpointing import load_generator
+from weightflow.clip import Clip
 
 
 @torch.inference_mode()
-def encode_text(texts, checkpoint, device):
-    import open_clip
-    from open_clip.openai import load_openai_model
-
+def encode_text(texts, checkpoint, device, cache_dir=None):
     meta = checkpoint["encoder"]
-    name, tag = meta["backbone"], meta["pretrained"]
-    if tag == "openai":
-        model = load_openai_model(
-            name, precision="fp32", device=device, cache_dir=str(Path("~/.cache/clip").expanduser())
-        )
-    else:
-        model = open_clip.create_model(name, pretrained=tag, device=device)
-    model.requires_grad_(False).eval()
-    tokens = open_clip.get_tokenizer(name)(texts).to(device)
-    with torch.autocast(device.type, enabled=device.type == "cuda"):
-        encoded = model.encode_text(tokens)
-    return normalize(encoded.float())
+    return Clip(meta["backbone"], meta["pretrained"], device, cache_dir).encode(texts, text=True)
 
 
 def main(args):

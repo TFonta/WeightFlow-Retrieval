@@ -10,6 +10,7 @@ from Retrieval.evaluation.metrics import metrics, positive_rank
 from Retrieval.evaluation.diversity import diversity
 from Retrieval.utils.scoring import cosine, score_gallery
 from Retrieval.utils.indexing import GalleryIndex
+from weightflow.io import save_json, write_csv as write_frame  # noqa: F401
 
 
 def defaults(cfg):
@@ -302,17 +303,3 @@ def benchmark(rt, data, rows, p, seed, encoder=None):
     )
 
 
-def write_frame(rows, path):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    pd.DataFrame(rows).to_csv(tmp, index=False)
-    tmp.replace(path)
-
-
-def save_json(obj, path):
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(obj, indent=2, allow_nan=False) + "\n")
-    tmp.replace(path)

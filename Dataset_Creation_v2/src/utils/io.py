@@ -5,8 +5,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
 ROOT = HERE.parent
+# TODO phase 2: build.py/verification.py/analysis.py still import the old `src.*` modules.
 sys.path.insert(0, str(ROOT / "Dataset_Creation"))
-from src.utils.io import digest, file_digest, load_tensor, read_config, save_tensor as save_tensor  # noqa: E402
+from weightflow.io import digest, file_digest, load_tensor, read_config, save_tensor as save_tensor  # noqa: E402
 
 OUT = HERE / "outputs"
 run = os.environ.get("WEIGHTFLOW_V2_RUN")
