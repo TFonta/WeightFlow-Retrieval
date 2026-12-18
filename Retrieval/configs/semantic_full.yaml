@@ -1,0 +1,45 @@
+data:
+  split: val
+  annotations: ~/dataset/COCO/dataset_coco.json
+  image_root: ~/dataset/COCO
+  features: Retrieval/outputs/features
+  stage_a: Dataset_Creation_v2/outputs/stage_a_train_only/manifest.pt
+  extraction_batch: 256
+  workers: 8
+generator:
+  checkpoint: Weights_Generation/outputs/semantic_full/best.pt
+  use_ema: true
+  num_samples: 8
+  solver: euler
+  integration_steps: 5
+retrieval:
+  mode: exhaustive
+  alpha: 0.1
+  aggregation: logsumexp
+  aggregation_temperature: 0.1
+  uncertainty_beta: 0.1
+  candidate_pool_size: 1000
+  index: torch
+evaluation:
+  seeds: [42, 43, 44]
+  diversity_queries: 128
+  overlap_k: 10
+  benchmark_queries: 64
+execution:
+  query_batch_size: 64
+  image_chunk_size: 1024
+  network_chunk_size: 128
+  device: auto
+  mixed_precision: false
+sweeps:
+  validation_queries: 2048
+  sample_seed: 1957
+  checkpoints:
+    - Weights_Generation/outputs/semantic_full/best.pt
+  num_samples: [1, 8]
+  integration_steps: [5]
+  solver: [euler]
+  alpha: [0.0, 0.0025, 0.01, 0.05, 0.1, 0.2, 0.5, 1.0]
+  aggregation: [logsumexp]
+  candidate_pool_size: [1000]
+output: Retrieval/outputs/semantic_full

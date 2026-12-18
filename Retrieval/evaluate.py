@@ -15,8 +15,9 @@ from Weights_Generation.common import read_config, resolve
 from Retrieval.data import Encoder, cache_split, read_audit
 from Retrieval.evaluation.experiment import benchmark, defaults, run_group, save_json, write_frame
 from Retrieval.evaluation.metrics import metrics
+from Retrieval.evaluation.comparison import bootstrap_intervals, recall_hits
 from Retrieval.models.generated_retriever import Retriever
-from Retrieval.run_ablations import signature
+from Retrieval.evaluation.protocol import signature
 
 
 def cluster_comparisons(store, data, seeds, proposal):
@@ -32,16 +33,8 @@ def cluster_comparisons(store, data, seeds, proposal):
             new = np.stack([store[f"exhaustive_{method}_{seed}"] for seed in seeds])
             old = np.stack([store[f"exhaustive_{comparator}_{seed}"] for seed in seeds])
 
-            def hits(r):
-                return sum((r <= k).astype(float) for k in (1, 5, 10)) / 3
-
-            delta = 100 * (hits(new) - hits(old)).mean(0)
-            sums = np.bincount(image, weights=delta, minlength=len(counts))
-            estimated = []
-            for _ in range(10):
-                draw = rng.integers(len(counts), size=(100, len(counts)))
-                estimated.extend((sums[draw].sum(1) / counts[draw].sum(1)).tolist())
-            lo, hi = np.quantile(estimated, [0.025, 0.975])
+            delta = 100 * (recall_hits(new) - recall_hits(old)).mean(0)
+            lo, hi = bootstrap_intervals(delta[None], image, len(counts), rng)[:, 0]
             rows.append(
                 dict(
                     method=method,

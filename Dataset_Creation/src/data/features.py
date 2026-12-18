@@ -17,6 +17,7 @@ from src.utils.io import device_for, file_digest, load_tensor, path_of, save_ten
 
 class CocoImages(Dataset):
     """Read extracted COCO images or the original 2014 archives, per worker."""
+
     def __init__(self, rows, root, transform):
         self.rows = rows
         self.root = root
@@ -68,9 +69,15 @@ def extract(config):
     backbone, tag = clip["backbone"], clip["pretrained"]
     if not tag:
         raise ValueError("A pretrained CLIP checkpoint is required")
-    metadata = dict(format_version=1, backbone=backbone, pretrained=tag, image_root=str(root),
-                    annotation_sha256=file_digest(annotation), include_restval=ds["include_restval"],
-                    open_clip_version=version("open_clip_torch"))
+    metadata = dict(
+        format_version=1,
+        backbone=backbone,
+        pretrained=tag,
+        image_root=str(root),
+        annotation_sha256=file_digest(annotation),
+        include_restval=ds["include_restval"],
+        open_clip_version=version("open_clip_torch"),
+    )
     if path.exists():
         if load_tensor(path)["metadata"] != metadata:
             raise ValueError("Existing feature cache differs. Choose a new storage.features path.")
@@ -79,18 +86,35 @@ def extract(config):
     device = device_for(config["training"]["device"])
     torch.set_num_threads(4)
     if tag == "openai":
-        model = load_openai_model(backbone, precision="fp32", device=device,
-                                  cache_dir=str(path_of(clip["openai_cache_dir"])))
-        transform = image_transform(model.visual.image_size, is_train=False,
-                                    mean=model.visual.image_mean, std=model.visual.image_std)
+        model = load_openai_model(
+            backbone,
+            precision="fp32",
+            device=device,
+            cache_dir=str(path_of(clip["openai_cache_dir"])),
+        )
+        transform = image_transform(
+            model.visual.image_size,
+            is_train=False,
+            mean=model.visual.image_mean,
+            std=model.visual.image_std,
+        )
     else:
-        model, _, transform = open_clip.create_model_and_transforms(backbone, pretrained=tag, device=device)
+        model, _, transform = open_clip.create_model_and_transforms(
+            backbone, pretrained=tag, device=device
+        )
     model.requires_grad_(False).eval()
     tokenize = open_clip.get_tokenizer(backbone)
-    paths, image_ids, texts, caption_ids, mapping = training_records(annotation, ds["include_restval"])
+    paths, image_ids, texts, caption_ids, mapping = training_records(
+        annotation, ds["include_restval"]
+    )
     batch = clip["batch_size"]
-    loader = DataLoader(CocoImages(paths, root, transform), batch_size=batch,
-                        num_workers=clip["num_workers"], pin_memory=device.type == "cuda")
+    loader = DataLoader(
+        CocoImages(paths, root, transform),
+        batch_size=batch,
+        num_workers=clip["num_workers"],
+        pin_memory=device.type == "cuda",
+    )
+
     def encode(batches, method, count, label):
         result = None
         offset = 0
@@ -100,7 +124,7 @@ def extract(config):
             vectors = normalize(encoded.float()).cpu()
             if result is None:
                 result = torch.empty(count, vectors.shape[-1])
-            result[offset:offset + len(items)] = vectors
+            result[offset : offset + len(items)] = vectors
             offset += len(items)
         norms = result.norm(dim=1)
         if offset != count or not torch.allclose(norms, torch.ones_like(norms), atol=1e-5):
@@ -108,8 +132,18 @@ def extract(config):
         return result
 
     images = encode(loader, model.encode_image, len(image_ids), "images")
-    tokens = (tokenize(texts[start:start + batch]) for start in range(0, len(texts), batch))
+    tokens = (tokenize(texts[start : start + batch]) for start in range(0, len(texts), batch))
     captions = encode(tokens, model.encode_text, len(texts), "captions")
-    save_tensor(dict(image_embeddings=images, query_embeddings=captions, image_ids=image_ids,
-                     caption_ids=caption_ids, caption_to_image=mapping, captions=texts, metadata=metadata), path)
+    save_tensor(
+        dict(
+            image_embeddings=images,
+            query_embeddings=captions,
+            image_ids=image_ids,
+            caption_ids=caption_ids,
+            caption_to_image=mapping,
+            captions=texts,
+            metadata=metadata,
+        ),
+        path,
+    )
     print(f"Saved {len(images)} images and {len(texts)} captions to {path}")

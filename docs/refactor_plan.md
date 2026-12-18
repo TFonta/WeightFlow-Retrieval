@@ -1,0 +1,164 @@
+# Refactor plan
+
+Goal: rewrite the codebase to be simpler and smaller, keep every current capability, keep
+existing artifacts (features, teacher shards, manifests, flow checkpoints, saved selections)
+loadable, and fix the bugs listed below.
+
+Current size: ~7,100 lines of Python in 88 files, plus ~650 lines of Bash launchers.
+Realistic target: ~4,000 lines in one installable package.
+
+---
+
+## 1. What the code does today (one paragraph per stage)
+
+- **Stage A (`Dataset_Creation/`)**: caches frozen CLIP features for Karpathy train(+restval),
+  then fits `M` small MLPs per caption (`score = q·z + alpha * mlp(z)`), batched with `vmap`,
+  writes resumable shards and a manifest with normalization moments.
+- **Stage A v2 (`Dataset_Creation_v2/`)**: same as Stage A, but with semantic multi-positive
+  supervision (FAISS caption-neighbor mining, confidence-weighted CE), optional matched
+  single-positive controls, its own analysis/verification, and a 300-line orchestrator.
+  It imports Stage A modules via `sys.path` hacks.
+- **Stage B (`Weights_Generation/`)**: `TeacherCorpus` streams eligible teachers; fits
+  normalization (+ optional PCA, optional Git Re-Basin alignment); trains a conditional
+  flow-matching velocity field (DeepWeightFlow MLP or FiLM residual MLP) with EMA and resume.
+- **Stage C (`Retrieval/`)**: caches val/test features, audits leakage, generates K MLPs per
+  query, scores the gallery (exhaustive or two-stage), aggregates (mean/max/LSE/uncertainty),
+  runs B1–B9 baselines, validation sweeps, test evaluation, paired image-clustered bootstrap.
+
+## 2. Main sources of complexity
+
+1. **`sys.path` hacks and a name clash.** `Weights_Generation/common.py` and
+   `Dataset_Creation_v2/src/utils/io.py` insert `Dataset_Creation/` into `sys.path`, so `src`
+   means Stage A's package, while `Dataset_Creation_v2.src` also exists. Importing
+   `Weights_Generation.common` has the side effect of making `src.*` importable for Stage C.
+   Stage A tests must run from inside `Dataset_Creation/`.
+2. **Two Stage A implementations.** v2 duplicates the teacher loop (`train_pair` vs
+   `train_batch`), the shard builder (`shard`/`build` vs `make_shard`/`_build`), analysis
+   (324 vs 232 lines) and has its own verification.
+3. **CLIP loading duplicated 3×**: `Dataset_Creation/src/data/features.py`,
+   `Weights_Generation/generate.py::encode_text`, `Retrieval/data.py::Encoder`.
+   Feature extraction duplicated 2× (`features.extract`, `data.cache_split`).
+4. **Five overlapping Stage C drivers**: `evaluate.py`, `run_ablations.py`,
+   `evaluation/alpha_controls.py`, `evaluate_semantic_locked.py`, `compare_semantic_full.py`.
+   All do "plans × seeds → run_group → ranks → bootstrap", each with its own caching.
+   `compare_semantic_full.py` (375 lines) is documented as historical and is used by nothing.
+5. **Two weight loaders**: `WeightDataset` (Stage A, used only by tests) and `TeacherCorpus`.
+6. **Hard-coded experiment paths in code**: `evaluate_semantic_locked.py` and
+   `Dataset_Creation_v2/src/pipeline.py` hard-code config/output paths; v2 build has a special
+   case `if OUT.name == "stage_a_train_only"` for pilot reuse and 2-GPU spawn.
+7. **Orchestration in two layers**: Python `pipeline.py` + 10 Bash launchers (+ their README).
+8. Scattered `torch.set_num_threads(2|3|4)`, atomic-write helpers duplicated
+   (`save_tensor`, `write_frame`, `save_json`).
+
+## 3. Bugs and fragile spots found
+
+Severity: **B** = real bug, **R** = reproducibility/robustness risk, **N** = minor.
+
+| # | Sev | Where | Problem | Proposed fix |
+|---|---|---|---|---|
+| 1 | B | `Dataset_Creation_v2/src/pipeline.py::run_stage_c` | Appends the whole "Completed full comparison" report to `PROGRESS.md` **every time it runs**, even when the stage is skipped. More generally, the orchestrator writes run logs into a tracked doc. | Write run logs to `outputs/.../logs/` only; never modify docs from code. |
+| 2 | R | `Dataset_Creation/src/training/build.py::_build` | `run_id` hashes the full config **including `training.cuda_devices`, `device` and `gpu` name**. Resuming a partial build with a different GPU count or on another machine raises "Incompatible run", although the results would be identical (teacher RNG is per caption/replica). | Exclude execution-only fields (devices, gpu, thread counts) from the run fingerprint. Keep them as informational metadata. **Existing run_ids must still be accepted** → only applies to new runs. |
+| 3 | R | `Dataset_Creation_v2/src/training/build.py::build` | Multi-GPU is only used when `OUT.name == "stage_a_train_only"` and exactly 2 GPUs; pilot-shard reuse is also tied to that name. | Make multi-GPU a config option (shared with Stage A). Drop pilot reuse (one-off optimization; the run is complete). |
+| 4 | R | `Dataset_Creation_v2/src/training/teacher_trainer.py::train_pair` | Any non-finite teacher raises and aborts the whole build; `teacher_valid_mask` is always all-true. Stage A instead masks invalid teachers. | One trainer, one policy: mask invalid teachers (Stage B already filters on the mask). |
+| 5 | N | `Retrieval/evaluation/comparison.py::bootstrap_intervals` | Resamples `gallery_count` clusters including images with **zero** captions in the subset (affects the `unseen_text` subset). Slightly distorts CI width. | Resample only non-empty clusters. **Changes reported CIs slightly** → see decision D4. |
+| 6 | N | `Retrieval/models/generated_retriever.py::Retriever.__init__` | Mutates the caller's config (`cfg["retrieval"]["alpha"] = ...` when `None`). Since `protocol.signature` hashes the config, this can change the signature depending on call order. | Resolve alpha into a local field; never mutate config. |
+| 7 | N | `Retrieval/data.py::Encoder`, `Weights_Generation/generate.py::encode_text` | OpenAI CLIP cache dir hard-coded to `~/.cache/clip`, ignoring `clip.openai_cache_dir` from Stage A config. | One CLIP loader that reads the cache dir from the encoder metadata/config. |
+| 8 | R | `Retrieval/evaluation/protocol.py::signature` | Fingerprint uses file **path + size + mtime**. Copying, moving or `touch`-ing a checkpoint invalidates every saved selection, while a different file with the same mtime/size would pass. | Keep the current function for existing caches (compatibility), add a content hash for new runs. |
+| 9 | N | `Dataset_Creation/src/data/weights.py::normalization` | Uses `data` (last loop variable) after the loop for `reference_weights`. Works only because all shards share the reference. | Pass the reference explicitly. |
+| 10 | N | `Dataset_Creation/src/training/build.py::assemble` | Re-reads every shard 2× (5× with `consolidate`). Slow on the 3–4k-shard runs. | Single pass collecting everything. |
+| 11 | N | `Retrieval/evaluate.py::evaluate` | Builds `Retriever` twice (loads checkpoint twice). | Build once from the selected checkpoint. |
+| 12 | N | `Retrieval/evaluation/experiment.py::write_frame/save_json` | Temp file is `path.with_suffix(".tmp")`, so `x.csv` and `x.json` in one folder share a temp name. | Use the shared atomic writer (`NamedTemporaryFile` in the same dir). |
+| 13 | N | `Weights_Generation/data/weight_dataset.py` | Imports `src.utils.io.file_digest` which only resolves because `common.py` mutated `sys.path`. | Fixed by the package layout. |
+
+Not bugs (checked): the derangement in Stage B `evaluate.py`, gradient-accumulation flush on
+the final partial batch, the `ScoreAccumulator` parallel-variance merge, the two-stage
+`positive_rank` tail handling, the held-out pseudo-positive exclusion from negative pools,
+and positive/confidence alignment in `train_pair`.
+
+The test suite reads real artifacts and was **not run** for this plan.
+
+## 4. Target layout
+
+One installable package (`pip install -e .`), no `sys.path` manipulation, tests runnable from
+the repo root.
+
+```
+weightflow/
+  io.py            # yaml, atomic save (tensor/json/csv), digest, device, thread setup
+  coco.py          # Karpathy records (train/restval/val/test), one place
+  clip.py          # ONE encoder loader + CocoImages dataset + feature extraction
+  mlp.py           # RetrievalMLP, parameter_spec, flatten/unflatten,
+                   # batched_forward (vmap) and mlp_scores (fused)
+  teachers/        # Stage A, original + semantic in one implementation
+    sampling.py    # candidate_pools, step_candidates, pack
+    losses.py      # ranking_loss, weighted_loss
+    mining.py      # semantic positives (FAISS)
+    trainer.py     # ONE batched loop; supervision = single | semantic; optional control arm
+    build.py       # ONE shard builder (resume, multi-GPU, manifest assembly)
+    analysis.py    # merged diagnostics (single + semantic sections)
+    verify.py
+  flow/            # Stage B
+    corpus.py      # TeacherCorpus (WeightDataset removed)
+    preprocessing.py  # normalization + PCA + alignment
+    models.py      # Conditioning, ConditionalMLP, ResidualMLP, WeightFlow (same state-dict keys)
+    matching.py    # objective + solvers
+    train.py  evaluate.py  generate.py
+  retrieval/       # Stage C
+    features.py    # val/test cache + audit
+    retriever.py   # Retriever, initial_noise
+    scoring.py     # score_gallery, ScoreAccumulator, GalleryIndex, streaming_topk
+    metrics.py     # ranks, metrics, paired bootstrap
+    experiment.py  # run_group, benchmark, plans, signature
+    select.py      # validation sweeps (run_ablations + alpha_controls)
+    evaluate.py    # test evaluation; a "comparison" mode replaces evaluate_semantic_locked
+  cli.py           # one entry point: `weightflow <stage> <command> --config ...`
+configs/           # all YAML, grouped by stage
+tests/
+```
+
+Artifacts stay where they are (`Dataset_Creation*/outputs`, `Weights_Generation/outputs`,
+`Retrieval/outputs`); configs point to them. Moving 150+ GB of outputs is a separate, optional
+step after the rewrite (and would invalidate mtime-based signatures, see bug 8).
+
+## 5. Compatibility constraints (must hold)
+
+- Existing artifacts are saved as plain tensors/dicts with `weights_only=True`, so module moves
+  are safe. **Keep**: `parameter_spec` order, `WeightFlow` buffer names, the field state-dict keys
+  (`condition.*`, `net.*`, `input`, `blocks.*`, `output.*`), manifest/shard keys.
+- Keep RNG streams identical: `teacher_rng(seed, caption_id, replica, 71)`, pool RNG
+  `[seed, qid, 11]`, partition `[seed, 12]`, probes `[seed, 13]`, mining `[seed, qid, 923]`,
+  `initial_noise` formula, shuffle seed `+50001`, bootstrap seeds `1329` / `20261215`.
+- Keep `protocol.signature` semantics **and the retrieval config schema** for existing outputs,
+  otherwise saved `selection.json` files stop matching and test evaluation refuses to run.
+- Keep loss sums (not means) and Stage B sample-count gradient normalization.
+
+## 6. Decisions needed from you
+
+- **D1. Historical scripts.** Delete `Retrieval/compare_semantic_full.py` (unused, historical)?
+  Fold `evaluate_semantic_locked.py` into a config-driven "comparison" mode? *Recommended: yes to both.*
+- **D2. v2 pilot-shard reuse** in the train-only build. Remove? *Recommended: yes* (run complete).
+- **D3. Bash launchers.** Replace the 10 scripts + 209-line README with one Python CLI and a
+  short `Makefile`/one wrapper script? *Recommended: yes.*
+- **D4. Bootstrap fix (bug 5).** It slightly changes `unseen_text` CIs in saved reports.
+  Apply only to new runs (keep old reports as-is)? *Recommended: yes, apply to new runs only.*
+- **D5. Matched-control arm** (pilot only). Keep it as an option in the unified trainer?
+  *Recommended: keep* (needed to reproduce the pilot comparison).
+
+## 7. Phases
+
+Each phase ends with tests green and a commit. Run `/clear` between phases; start each new
+session with "Read docs/refactor_plan.md and do phase N".
+
+| Phase | Work | Suggested model |
+|---|---|---|
+| 0 | Commit current work; tag `pre-refactor`. Write a **golden-output script** that, on CPU and in a few minutes, records: Stage A teachers for ~8 queries (both supervisions, with/without control), normalization from 2 shards, Stage B generated weights (Euler + RK4, fixed seed), Stage C ranks for B1–B9 on ~256 val queries (exhaustive + two-stage), and the bootstrap output on saved ranks. Save to `tests/golden/`. | Sonnet |
+| 1 | Package skeleton + `pyproject` install; `io.py`, `coco.py`, `clip.py`, `mlp.py`. Old folders keep working by importing from the new package (thin shims). | Sonnet |
+| 2 | `teachers/`: unify Stage A + v2 (trainer, builder, analysis, verify, mining). Fix bugs 2, 3, 4, 9, 10. Golden check: identical teacher weights. | Opus to design the unified trainer/builder interface, Sonnet to write it |
+| 3 | `flow/`: move Stage B, drop `WeightDataset`, keep checkpoint format. Golden check: identical generated weights; load existing `best.pt`. | Sonnet |
+| 4 | `retrieval/`: merge the five drivers into `experiment` + `select` + `evaluate`. Fix bugs 5 (new runs), 6, 7, 8, 11, 12. Golden check: identical ranks; existing `selection.json` still accepted. | Sonnet; Opus for the driver merge if it gets tangled |
+| 5 | One CLI, configs moved to `configs/`, docs rewritten (README, code guide). Remove Bash launchers per D3. | Sonnet (Haiku for doc touch-ups) |
+| 6 | Delete old folders' code (keep their `outputs/`). Full test run + `/code-review` on the diff. | Sonnet |
+
+Exit criteria: all golden checks bit-identical (or within documented float tolerance), real-data
+tests pass, `ruff check` clean, existing checkpoints and selections load without re-running
+any experiment.

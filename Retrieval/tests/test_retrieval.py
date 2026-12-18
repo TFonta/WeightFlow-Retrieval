@@ -200,6 +200,8 @@ def test_streamed_retrieval_matches_full_scores(engine, data, monkeypatch, mode,
         )
         streamed = engine.retrieve(q, ids, z, top_k=26)
         full = engine.retrieve(q, ids, z, top_k=26, individual=True)
+        # Diagnostics retain the full gallery, even when only a small pool is reranked.
+        torch.testing.assert_close(torch.cat([batch["clip"] for batch in full]), cosine(q, z, 11))
         for batch, reference in zip(streamed, full, strict=True):
             assert torch.equal(batch["indices"], reference["indices"])
             torch.testing.assert_close(batch["scores"], reference["scores"], atol=1e-6, rtol=1e-5)

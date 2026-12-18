@@ -1,5 +1,7 @@
 # Stage B · Text-conditioned generation of retrieval MLP weights
 
+For implementation navigation and compatibility rules, see the [code guide](../docs/code-guide.md). This same Stage B implementation trains both the original and semantic teacher experiments. The results below describe the original models; the semantic run uses [residual_flow_semantic_full.yaml](configs/residual_flow_semantic_full.yaml) and saves to `outputs/semantic_full/`.
+
 Stage B learns a distribution over the 8,353 parameters of a Stage A retrieval MLP given a 512-dimensional CLIP text embedding. The generator returns absolute weights in the exact parameter order of the teacher. The default experiment uses a DeepWeightFlow-inspired conditional MLP. A second architecture uses residual blocks and FiLM conditioning. A third configuration trains the default architecture in a 512-dimensional PCA representation.
 
 ## Measured results

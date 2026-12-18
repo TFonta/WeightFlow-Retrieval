@@ -1,0 +1,23 @@
+dataset:
+  split: train
+  max_queries: 414113
+  include_restval: false
+  reuse_feature_cache: true
+  features: Dataset_Creation/outputs/stage_a/features.pt
+  original_manifest: Dataset_Creation/outputs/stage_a_full/manifest.pt
+semantic_mining:
+  backend: faiss
+  caption_neighbors: 100
+  max_positive_images: 10
+  min_text_similarity: null
+  positive_temperature: 0.1
+  original_positive_weight: 1.0
+  heldout_positive_fraction: 0.2
+  cache_neighbors: true
+teacher:
+  num_models_per_query: 4
+  reuse_original_configuration: true
+  train_matched_controls: false
+training:
+  device: auto
+  seed: 42

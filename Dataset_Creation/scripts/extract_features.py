@@ -7,6 +7,8 @@ from src.data.features import extract
 from src.utils.io import read_config
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Cache frozen CLIP features on Karpathy training data")
+    parser = argparse.ArgumentParser(
+        description="Cache frozen CLIP features on Karpathy training data"
+    )
     parser.add_argument("--config", required=True)
     extract(read_config(parser.parse_args().config))

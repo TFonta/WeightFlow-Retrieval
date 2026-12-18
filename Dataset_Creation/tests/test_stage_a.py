@@ -1,4 +1,5 @@
 """Integration and numerical checks using actual cached COCO data and trained teachers."""
+
 from copy import deepcopy
 
 import numpy as np
@@ -24,7 +25,7 @@ def test_feature_integrity(features):
 
 
 def test_serialization_and_partitions(config, directory, manifest):
-    packed = load_tensor(directory/"weights.pt") if config["storage"]["consolidate"] else None
+    packed = load_tensor(directory / "weights.pt") if config["storage"]["consolidate"] else None
     ids, val = manifest["associated_image_ids"], manifest["validation_mask"]
     assert not set(ids[val].tolist()).intersection(ids[~val].tolist())
     assert len(set(manifest["query_ids"].tolist())) == len(val)
@@ -41,7 +42,9 @@ def test_serialization_and_partitions(config, directory, manifest):
         if packed:
             for k in ("weights", "weight_residuals", "query_embeddings", "evaluation_negative_ids"):
                 assert torch.equal(data[k], packed[k][section])
-        for pos, holdout, primary in zip(data["positive_image_ids"], data["evaluation_negative_ids"], ids[section]):
+        for pos, holdout, primary in zip(
+            data["positive_image_ids"], data["evaluation_negative_ids"], ids[section]
+        ):
             assert int(primary) in pos
             assert len(holdout.unique()) == len(holdout)
             assert not set(pos).intersection(holdout.tolist())
@@ -51,20 +54,31 @@ def test_serialization_and_partitions(config, directory, manifest):
         squares += train.square().sum(0)
     stats = manifest["normalization"]
     mean = sums / count
-    assert count == len(WeightDataset(directory/"manifest.pt")) == stats["count"]
+    assert count == len(WeightDataset(directory / "manifest.pt")) == stats["count"]
     torch.testing.assert_close(stats["weights_mean"], mean.float())
-    torch.testing.assert_close(stats["weight_residuals_mean"], (mean-manifest["reference_weights"]).float())
-    torch.testing.assert_close(stats["std"], (squares/count-mean.square()).clamp_min(0).sqrt().float(), atol=1e-7, rtol=1e-5)
-    lazy = WeightDataset(directory/"manifest.pt", partition="validation", residual=True, normalize=True)
+    torch.testing.assert_close(
+        stats["weight_residuals_mean"], (mean - manifest["reference_weights"]).float()
+    )
+    torch.testing.assert_close(
+        stats["std"],
+        (squares / count - mean.square()).clamp_min(0).sqrt().float(),
+        atol=1e-7,
+        rtol=1e-5,
+    )
+    lazy = WeightDataset(
+        directory / "manifest.pt", partition="validation", residual=True, normalize=True
+    )
     if packed:
-        full = WeightDataset(directory/"weights.pt", partition="validation", residual=True, normalize=True)
-        for i in [0, len(full)-1] if len(full) else []:
+        full = WeightDataset(
+            directory / "weights.pt", partition="validation", residual=True, normalize=True
+        )
+        for i in [0, len(full) - 1] if len(full) else []:
             torch.testing.assert_close(lazy[i], full[i], rtol=0, atol=0)
 
 
 def test_sampling_and_independent_adam(config, manifest, features):
     cfg = deepcopy(config)
-    cfg["teacher"].update(optimization_steps=5, initialization_noise_std=0.)
+    cfg["teacher"].update(optimization_steps=5, initialization_noise_std=0.0)
     cfg["sampling"]["resample_each_epoch"] = True
     t, sampling = cfg["teacher"], cfg["sampling"]
     images = features["image_embeddings"]
@@ -72,8 +86,13 @@ def test_sampling_and_independent_adam(config, manifest, features):
     image_to_row = {v: i for i, v in enumerate(features["image_ids"].tolist())}
     positives = [image_to_row[v] for v in manifest["positive_image_ids"][0]]
     similarities = (images @ query[0].float()).numpy()
-    pool = candidate_pools(similarities, positives, sampling, cfg["evaluation"]["num_negatives"],
-                           np.random.default_rng(42))
+    pool = candidate_pools(
+        similarities,
+        positives,
+        sampling,
+        cfg["evaluation"]["num_negatives"],
+        np.random.default_rng(42),
+    )
     sets = [set(arr) for arr in (pool.positives, pool.evaluation, pool.hard, pool.random)]
     assert sum(map(len, sets)) == len(set.union(*sets)) == len(images)
     if len(pool.hard) and len(pool.random):
@@ -83,8 +102,17 @@ def test_sampling_and_independent_adam(config, manifest, features):
     model = RetrievalMLP(images.shape[-1], t["hidden_dims"]).double()
     # Float64 isolates optimizer independence from cancellation in the additive output bias.
     images = images.double()
-    actual, mask, _, _ = train_batch(model, spec, ref, images, query.expand(2, -1), [pool]*2, keys,
-                                      torch.arange(min(len(images), 16)), cfg)
+    actual, mask, _, _ = train_batch(
+        model,
+        spec,
+        ref,
+        images,
+        query.expand(2, -1),
+        [pool] * 2,
+        keys,
+        torch.arange(min(len(images), 16)),
+        cfg,
+    )
     assert mask.all()
     for j, key in enumerate(keys):
         model.load_state_dict(unflatten(ref, spec))
@@ -98,7 +126,7 @@ def test_sampling_and_independent_adam(config, manifest, features):
             logits = (x @ query[0] + t["alpha"] * model(x)) / t["temperature"]
             rank_loss = logits.logsumexp(0) - logits[:npos].logsumexp(0)
             vector = flatten(dict(model.named_parameters()), spec)
-            loss = rank_loss + t["initialization_regularization"] * (vector-ref).square().mean()
+            loss = rank_loss + t["initialization_regularization"] * (vector - ref).square().mean()
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -113,26 +141,32 @@ def test_scalar_replay(config, directory, manifest, features):
     probes = features["image_embeddings"][[lookup[v] for v in manifest["probe_image_ids"].tolist()]]
     with torch.no_grad():
         for entry in manifest["shards"]:
-            data = load_tensor(directory/entry["path"])
+            data = load_tensor(directory / entry["path"])
             # Replay one real query per shard, for every replica.
             q = data["query_embeddings"][0]
             pos = data["positive_image_ids"][0]
             ids = pos + data["evaluation_negative_ids"][0].tolist()
             x = features["image_embeddings"][[lookup[v] for v in ids]]
             base = x @ q
+
             def rank(scores):
-                return 1 + (scores[len(pos):] >= scores[:len(pos)].max()).sum()
+                return 1 + (scores[len(pos) :] >= scores[: len(pos)].max()).sum()
+
             for j, w in enumerate(data["weights"][0]):
                 model.load_state_dict(unflatten(w, manifest["parameter_spec"]))
-                assert torch.equal(flatten(dict(model.named_parameters()), manifest["parameter_spec"]), w)
+                assert torch.equal(
+                    flatten(dict(model.named_parameters()), manifest["parameter_spec"]), w
+                )
                 if data["teacher_valid_mask"][0, j]:
                     diag = data["diagnostics"]
-                    torch.testing.assert_close(model(probes), diag["probe_function"][0, j], rtol=1e-4, atol=2e-5)
+                    torch.testing.assert_close(
+                        model(probes), diag["probe_function"][0, j], rtol=1e-4, atol=2e-5
+                    )
                     assert rank(base) == diag["clip_rank"][0, j]
                     scores = base + alpha * model(x)
                     assert rank(scores) == diag["teacher_rank"][0, j]
                     logits = scores / config["teacher"]["temperature"]
-                    loss = logits.logsumexp(0) - logits[:len(pos)].logsumexp(0)
+                    loss = logits.logsumexp(0) - logits[: len(pos)].logsumexp(0)
                     torch.testing.assert_close(loss, diag["eval_loss"][0, j], atol=2e-5, rtol=1e-4)
 
 
@@ -161,5 +195,5 @@ def test_multi_positive_loss_on_repeated_coco_caption(config, features):
     temp = config["teacher"]["temperature"]
     actual = ranking_loss(scores, torch.from_numpy(positives), torch.from_numpy(valid), temp)
     for j, (indices, npositive) in enumerate(rows):
-        probabilities = (scores[j, :len(indices)] / temp).softmax(0)
+        probabilities = (scores[j, : len(indices)] / temp).softmax(0)
         torch.testing.assert_close(actual[j], -probabilities[:npositive].sum().log())

@@ -14,19 +14,7 @@ from Weights_Generation.common import read_config, resolve
 from Retrieval.data import cache_split, read_audit
 from Retrieval.evaluation.experiment import benchmark, defaults, run_group, save_json, write_frame
 from Retrieval.models.generated_retriever import Retriever
-from src.utils.io import digest
-
-
-def signature(cfg):
-    files = [
-        resolve(p)
-        for p in {
-            cfg["generator"]["checkpoint"],
-            *cfg["sweeps"]["checkpoints"],
-            cfg["data"]["stage_a"],
-        }
-    ]
-    return digest([cfg, [(str(p), p.stat().st_size, p.stat().st_mtime_ns) for p in sorted(files)]])
+from Retrieval.evaluation.protocol import signature as signature
 
 
 def run(cfg):

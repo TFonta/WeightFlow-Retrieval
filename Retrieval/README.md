@@ -1,5 +1,9 @@
 # Stage C · Text-to-image retrieval with generated MLPs
 
+The [code guide](../docs/code-guide.md#stage-c) explains the retrieval engine and shared evaluation modules. The results below describe the original experiment. The completed semantic v2 comparison uses `evaluate_semantic_locked.py`, [semantic_full.yaml](configs/semantic_full.yaml), and its own [report](outputs/semantic_full/comparison/REPORT.md). It fixes eight MLPs, five Euler steps and log-mean-exp aggregation, while selecting alpha on full validation. For inference with that ensemble, pass `--config Retrieval/configs/semantic_full.yaml --alpha 0.05` to `retrieve.py`. The semantic comparison's `selection.json` has per-method plans and is not the `--selection` schema used by the original inference CLI.
+
+Shared comparison statistics live in `evaluation/comparison.py`; configuration/artifact fingerprints live in `evaluation/protocol.py`. The older `compare_semantic_full.py` command remains available for the separately tuned comparison workflow. See the [experiment variants](../docs/code-guide.md#experiment-variants-and-entry-points) before choosing a runner.
+
 On the MS-COCO Karpathy 5,000-image test gallery, an ensemble of eight text-conditioned MLPs achieved **52.76% mean recall**, compared with **51.09% for CLIP** and **52.37% for a fixed mean-teacher MLP with its own validation-selected residual strength**. The ensemble improved top-ranked retrieval at the cost of more computation and a slightly worse mean positive rank than CLIP. These are held-out retrieval results. Inference uses the query and frozen model artifacts. The annotated positive is consulted for metrics and qualitative examples. [Test results](outputs/experiment/test/summary.csv) · [Independently tuned controls](outputs/experiment/independent_alpha/test_per_seed.csv)
 
 ## Retrieve images
@@ -41,6 +45,12 @@ python -m pytest Retrieval/tests -q
 
 Every Python command above also runs with `conda run -n weightflow python ...`. The existing experiment outputs can be read directly. Preparation reuses compatible held-out feature caches. The ablation runner reuses completed sweep CSVs that match the configuration and local artifact signature. Evaluation writes to the configured output directory. Set a new `output` path and run preparation there when starting another configuration. Test evaluation requires a matching validation selection.
 
+For a custom Stage B generation run, use
+`../scripts/validate_retrieval_run.sh <run-directory-or-checkpoint>`. It derives
+the compatible Stage A manifest from that checkpoint, tunes and evaluates on
+validation only, and writes to a run-specific output directory. It does not run
+test evaluation.
+
 | Artifact | Contents |
 |---|---|
 | [Feature caches](outputs/features) | Split-specific normalized image and caption embeddings, image and caption IDs, gallery rows for positives, source paths and encoder provenance |
@@ -67,6 +77,29 @@ After case folding and collapsing whitespace, 1,080 validation captions and **1,
 Selection used a fixed random sample of 2,048 validation captions and the entire validation gallery. A checkpoint-by-α sweep compared the three available Stage B models, followed by individual sweeps over solver, steps, ensemble size, α and aggregation. A separate sweep compared candidate pools. Each used seeds 42, 43 and 44. For solver, steps, K and pool, trials within 0.10 percentage points of the eligible best mean recall competed on measured latency. The shortlisted ensemble and starting configuration, a single draw and CLIP were evaluated on all validation captions. The locked ensemble reached **53.04%** validation mean recall versus **51.45%** for CLIP. It uses the FiLM residual checkpoint, EMA, eight draws, five Euler steps, α = 0.05 and log-mean-exp temperature 0.1. Exhaustive scoring is primary. The selected reranking pool is 1,000. [Full validation comparison](outputs/experiment/sweeps/full_validation.csv) · [Locked settings](outputs/experiment/selection.json)
 
 The three available checkpoints cover the direct residual-weight flow, FiLM residual architecture and PCA-compressed residual weights. Dedicated absolute-weight, aligned-weight and standalone unconditional checkpoints were unavailable. B6 uses the model's trained null-conditioning branch, which saw zero text embeddings during Stage B training. B5 uses a derangement of text embeddings with the same noise draws and retains the true query for CLIP cosine scoring.
+
+## Validation results: semantic train-only runs
+
+These runs use Stage A train-only semantic generation checkpoints. The table
+reports exhaustive retrieval over all 25,010 validation captions and the
+5,000-image gallery, averaged over seeds 42, 43 and 44. Because retrieval
+settings were selected on this same validation split, these tuned validation
+metrics are not an independent estimate of test performance.
+
+| Method | R@1 | R@5 | R@10 | Mean recall | MRR | Median rank | Mean rank |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| B1 · CLIP | 30.62 | 56.40 | 67.33 | 51.45 | .429 | 4 | 22.87 |
+| B8 · `semantic_train_50` (K=8) | 33.09 | 59.49 | 70.97 | 54.52 | .457 | 3 | 19.03 |
+| **B8 · `semantic_train_50_e12` (K=32)** | **33.79** | **60.52** | **71.90** | **55.40** | **.464** | **3** | **18.27** |
+
+Both runs selected α = 0.2 and uncertainty aggregation. `semantic_train_50`
+used eight generated MLPs and five Euler steps; `semantic_train_50_e12` used
+32 generated MLPs and ten Euler steps. See the
+[base-run validation summary](outputs/validation_residual_flow_from_semantic_train_50/val/summary.csv),
+[selection](outputs/validation_residual_flow_from_semantic_train_50/selection.json),
+[e12 validation summary](outputs/validation_residual_flow_from_semantic_train_50_e12/val/summary.csv),
+[selection](outputs/validation_residual_flow_from_semantic_train_50_e12/selection.json)
+and [audit](outputs/validation_residual_flow_from_semantic_train_50_e12/audit.json).
 
 ## Test results
 

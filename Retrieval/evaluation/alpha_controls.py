@@ -7,8 +7,9 @@ import torch
 
 from Retrieval.data import cache_split, read_audit
 from Retrieval.evaluation.experiment import run_group, save_json, write_frame
+from Retrieval.evaluation.comparison import bootstrap_intervals, recall_hits
 from Retrieval.models.generated_retriever import Retriever
-from Retrieval.run_ablations import signature
+from Retrieval.evaluation.protocol import signature
 from Weights_Generation.common import resolve
 
 
@@ -49,23 +50,16 @@ def controls(cfg):
             results.append(record)
     write_frame(results, folder / "test_per_seed.csv")
 
-    def hits(r):
-        return sum((r <= k).astype(float) for k in (1, 5, 10)) / 3
-
     pairs = []
     image = d["positives"].numpy()
     counts = np.bincount(image)
     for plan in chosen:
         method = plan["method"]
         delta = 100 * np.mean(
-            [hits(prior[f"exhaustive_B8_{s}"]) - hits(rr[method, s]) for s in seeds], axis=0
+            [recall_hits(prior[f"exhaustive_B8_{s}"]) - recall_hits(rr[method, s]) for s in seeds],
+            axis=0,
         )
-        sums = np.bincount(image, weights=delta)
-        boot = []
-        for _ in range(10):
-            indices = rng.integers(len(counts), size=(100, len(counts)))
-            boot.extend(sums[indices].sum(1) / counts[indices].sum(1))
-        lo, hi = np.quantile(boot, [0.025, 0.975])
+        lo, hi = bootstrap_intervals(delta[None], image, len(counts), rng)[:, 0]
         pairs.append(
             dict(
                 method="B8",

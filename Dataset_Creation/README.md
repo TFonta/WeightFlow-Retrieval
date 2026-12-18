@@ -1,5 +1,7 @@
 # Stage A · Query-conditioned retrieval weights
 
+For a map of the implementation and shared code, see the [code guide](../docs/code-guide.md). This folder contains the original ranking-loss teachers; [semantic v2](../Dataset_Creation_v2/README.md) reuses its MLP, sampler, parameter format and loss utilities.
+
 The completed dataset contains **1,000 COCO caption queries × 4 teachers × 8,353 parameters**. Each record pairs a frozen 512-dimensional text embedding with a trained image-scoring MLP. The consolidated artifact is [outputs/stage_a/weights.pt](outputs/stage_a/weights.pt). For a sharded copy, use [manifest.pt](outputs/stage_a/manifest.pt) together with its sibling `shards/` directory. Tensor artifacts live in the workspace and are excluded from Git. Selected analysis summaries, figures and small diagnostic CSVs are tracked.
 
 ## Run the pipeline

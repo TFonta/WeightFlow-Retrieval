@@ -9,6 +9,7 @@ from src.utils.io import load_tensor
 
 class WeightDataset(Dataset):
     """Individual valid teachers from a consolidated dataset or a shard manifest."""
+
     def __init__(self, path, partition="train", residual=False, normalize=False):
         self.path = Path(path)
         self.header = load_tensor(path)
@@ -65,5 +66,9 @@ def normalization(shards):
         count += n
     if not count:
         raise ValueError("No valid training teachers for normalization")
-    return dict(count=count, weights_mean=mean.float(), weight_residuals_mean=(mean-data["reference_weights"]).float(),
-                std=(m2 / count).sqrt().float())
+    return dict(
+        count=count,
+        weights_mean=mean.float(),
+        weight_residuals_mean=(mean - data["reference_weights"]).float(),
+        std=(m2 / count).sqrt().float(),
+    )
