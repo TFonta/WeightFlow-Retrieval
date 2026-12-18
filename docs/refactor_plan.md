@@ -340,6 +340,60 @@ session with "Read docs/refactor_plan.md and do phase N".
 - Docs not updated: `README.md`, `Retrieval/README.md`, `docs/code-guide.md` and `docs/development.md`
   still describe `compare_semantic_full.py` and the old module layout. They are rewritten in phase 5.
 
+### Phase 5 status: done (2026-12-18)
+
+- **Configs** moved with `git mv`, contents byte-identical (run fingerprints include config
+  contents): `configs/teachers/` (`stage_a`, `stage_a_full`, `multi_positive`,
+  `multi_positive_full`, `multi_positive_train_only`), `configs/flow/` (four flows) and
+  `configs/retrieval/` (`retrieval`, `semantic_full`); `environment.yml` moved to the root.
+  Stored signatures still validate (`signature_ok` on `selection.json` and the semantic
+  `comparison.json`).
+- **One CLI**: `weightflow GROUP COMMAND` (console script and `python -m weightflow`;
+  `weightflow/cli.py` is a dispatch table, each command is a module's `main(argv)`):
+  `teachers extract|build|analyze|build-semantic|mine|verify|analyze-semantic`,
+  `flow train|evaluate|generate`,
+  `retrieval prepare|select|evaluate|controls|plots|retrieve|validate`, `pipeline original|semantic`.
+  `retrieval evaluate --compare-with BASELINE_CONFIG` is the old semantic comparison.
+- **What the launchers' temp-config tricks became**: `--set section.key=value` on every
+  config-driven command (`io.add_config_args`, `config_from_args`, `apply_overrides`);
+  `flow train --resume auto` (use `<training.output>/latest.pt` if present; an existing output
+  directory without resume still raises); a `--checkpoint` directory means `best.pt`
+  (`flow evaluate|generate|retrieval validate`); `retrieval validate --checkpoint RUN` does the
+  prepare, select and validation evaluation of `validate_retrieval_run.sh` (the Stage A manifest
+  comes from the checkpoint); semantic commands take `--output` (default per shipped config:
+  `Dataset_Creation_v2/outputs`, `.../stage_a_full`, `.../stage_a_train_only`) and `--steps`,
+  replacing `WEIGHTFLOW_V2_RUN`. Original Stage A commands change into `Dataset_Creation/`
+  (`--workdir`) after reading the config, so the YAML files stay unchanged.
+- **Pipeline** ported to `weightflow/pipeline.py` (steps run as `python -m weightflow ...`
+  subprocesses, logs in `Dataset_Creation_v2/outputs/stage_a_full/logs/`, same lock wait and
+  skip checks). Bug 1 fixed: it no longer appends to the tracked `Dataset_Creation_v2/PROGRESS.md`.
+  `pipeline original` is the old `pipeline.sh original`. On the completed workspace
+  `pipeline semantic` runs end to end and skips every stage.
+- **Launchers removed** (D3): `scripts/*.sh` and `scripts/README.md`; replaced by the CLI and a
+  short `Makefile` (`test`, `original`, `semantic`, `semantic-pilot`).
+- **Tests** moved to the root `tests/` (`test_teachers`, `test_flow`, `test_retrieval`,
+  `test_protocol`, `test_comparison`) plus `test_cli` (command table resolves, overrides,
+  checkpoint paths). `test_teachers.py` changes into `Dataset_Creation/` itself; `--config`
+  defaults to `configs/teachers/stage_a.yaml`.
+- **Docs** rewritten: `README.md`, `docs/code-guide.md`, `docs/development.md`; commands in the
+  four stage READMEs now use the CLI (results and tables untouched).
+- **Old folders**: their scripts remain thin wrappers (Phase 6 deletes them). The old
+  `Dataset_Creation/scripts/*` now call `weightflow.teachers.cli`, so they need the new default
+  config path. `tests/golden/record_old.py` was only repointed to the new config paths; it still
+  runs through the shims, but a recording of the pre-refactor behavior must come from the
+  `pre-refactor` tag (`old.pt` is that recording).
+- **Verification**: golden `record_new.py` vs `old.pt`, all six sections ok at atol 0;
+  `pytest tests` 60 passed; `--help` on all 19 commands and every remaining old script. Real
+  runs through the CLI: `flow generate` with a run directory equals the `best.pt` path;
+  `flow train --set ... --resume auto` (pilot manifest, scratch output; a changed `epochs`
+  correctly refuses to resume); `flow evaluate DIR`; `teachers build` with `--set` overrides
+  (checks the `Dataset_Creation/` chdir); `teachers analyze`; `teachers verify --steps 25` on the
+  semantic 25-step pilot reproduces the stored `run_id`, status and checks;
+  `retrieval retrieve` with `semantic_full.yaml`; `retrieval validate` for `pca_flow` into a
+  scratch directory.
+- **Not run**: `pipeline original` (it would retrain), `teachers extract`, `teachers mine`,
+  `teachers build-semantic` and `retrieval prepare` on fresh data.
+
 Exit criteria: all golden checks bit-identical (or within documented float tolerance), real-data
 tests pass, `ruff check` clean, existing checkpoints and selections load without re-running
 any experiment.

@@ -1,8 +1,8 @@
 # Stage C · Text-to-image retrieval with generated MLPs
 
-The [code guide](../docs/code-guide.md#stage-c) explains the retrieval engine and shared evaluation modules. The results below describe the original experiment. The completed semantic v2 comparison uses `evaluate_semantic_locked.py`, [semantic_full.yaml](configs/semantic_full.yaml), and its own [report](outputs/semantic_full/comparison/REPORT.md). It fixes eight MLPs, five Euler steps and log-mean-exp aggregation, while selecting alpha on full validation. For inference with that ensemble, pass `--config Retrieval/configs/semantic_full.yaml --alpha 0.05` to `retrieve.py`. The semantic comparison's `selection.json` has per-method plans and is not the `--selection` schema used by the original inference CLI.
+The [code guide](../docs/code-guide.md#stage-c) explains the retrieval engine and shared evaluation modules. The results below describe the original experiment. The completed semantic v2 comparison uses `weightflow retrieval evaluate --config configs/retrieval/semantic_full.yaml --compare-with configs/retrieval/retrieval.yaml`, [semantic_full.yaml](../configs/retrieval/semantic_full.yaml), and its own [report](outputs/semantic_full/comparison/REPORT.md). It fixes eight MLPs, five Euler steps and log-mean-exp aggregation, while selecting alpha on full validation. For inference with that ensemble, pass `--config configs/retrieval/semantic_full.yaml --alpha 0.05` to `weightflow retrieval retrieve`. The semantic comparison's `selection.json` has per-method plans and is not the `--selection` schema used by the original inference CLI.
 
-Shared comparison statistics live in `evaluation/comparison.py`; configuration/artifact fingerprints live in `evaluation/protocol.py`. The older `compare_semantic_full.py` command remains available for the separately tuned comparison workflow. See the [experiment variants](../docs/code-guide.md#experiment-variants-and-entry-points) before choosing a runner.
+The implementation is the `weightflow.retrieval` package: comparison statistics in `metrics.py`, configuration/artifact fingerprints in `experiment.py`. The older `compare_semantic_full.py` command was removed; the comparison mode of `retrieval evaluate` replaces it. See the [experiment variants](../docs/code-guide.md#experiment-variants-and-entry-points) before choosing a runner.
 
 On the MS-COCO Karpathy 5,000-image test gallery, an ensemble of eight text-conditioned MLPs achieved **52.76% mean recall**, compared with **51.09% for CLIP** and **52.37% for a fixed mean-teacher MLP with its own validation-selected residual strength**. The ensemble improved top-ranked retrieval at the cost of more computation and a slightly worse mean positive rank than CLIP. These are held-out retrieval results. Inference uses the query and frozen model artifacts. The annotated positive is consulted for metrics and qualitative examples. [Test results](outputs/experiment/test/summary.csv) · [Independently tuned controls](outputs/experiment/independent_alpha/test_per_seed.csv)
 
@@ -13,7 +13,7 @@ Run from the repository root using the existing `weightflow` environment. The sa
 ```bash
 conda activate weightflow
 
-python Retrieval/retrieve.py \
+weightflow retrieval retrieve \
     --selection Retrieval/outputs/experiment/selection.json \
     --query "A dog running on the beach" --split test --top-k 10
 ```
@@ -23,33 +23,33 @@ Use `--mode two_stage` to rerank the selected CLIP pool. Pass `--query` multiple
 To run a specific checkpoint with the initial YAML settings, use the following command.
 
 ```bash
-conda run -n weightflow python Retrieval/retrieve.py \
+weightflow retrieval retrieve \
     --checkpoint Weights_Generation/outputs/pca_flow/best.pt \
     --query "A dog running on the beach" --num-samples 4 --split test --top-k 10
 ```
 
 ## Reproduce the experiment
 
-All commands accept `--config Retrieval/configs/retrieval.yaml`. The shipped config points to the local Karpathy annotations and COCO images under `~/dataset/COCO`, the full Stage A manifest and the three Stage B best checkpoints. The audit also reads the Stage A training feature cache and the official split list used by Stage B. The evaluated environment has PyTorch 2.8.0+cu128, OpenCLIP 3.2.0 and optional faiss-cpu 1.16.1. The default Torch index runs on CPU or CUDA. [Configuration](configs/retrieval.yaml)
+All commands accept `--config configs/retrieval/retrieval.yaml` (the default) and `--set section.key=value` overrides. The shipped config points to the local Karpathy annotations and COCO images under `~/dataset/COCO`, the full Stage A manifest and the three Stage B best checkpoints. The audit also reads the Stage A training feature cache and the official split list used by Stage B. The evaluated environment has PyTorch 2.8.0+cu128, OpenCLIP 3.2.0 and optional faiss-cpu 1.16.1. The default Torch index runs on CPU or CUDA. [Configuration](configs/retrieval.yaml)
 
 ```bash
 conda activate weightflow
-python Retrieval/prepare.py
-python Retrieval/run_ablations.py
-python Retrieval/evaluate.py --split val
-python Retrieval/evaluate.py --split test
-python Retrieval/compare_controls.py
-python Retrieval/visualize_results.py --split test
-python -m pytest Retrieval/tests -q
+weightflow retrieval prepare
+weightflow retrieval select
+weightflow retrieval evaluate --split val
+weightflow retrieval evaluate --split test
+weightflow retrieval controls
+weightflow retrieval plots --split test
+python -m pytest tests/test_retrieval.py tests/test_protocol.py tests/test_comparison.py -q
 ```
 
-Every Python command above also runs with `conda run -n weightflow python ...`. The existing experiment outputs can be read directly. Preparation reuses compatible held-out feature caches. The ablation runner reuses completed sweep CSVs that match the configuration and local artifact signature. Evaluation writes to the configured output directory. Set a new `output` path and run preparation there when starting another configuration. Test evaluation requires a matching validation selection.
+With a noninteractive shell, prefix each command with `conda run --no-capture-output -n weightflow python -m`. The existing experiment outputs can be read directly. Preparation reuses compatible held-out feature caches. The selection command reuses completed sweep CSVs that match the configuration and local artifact signature. Evaluation writes to the configured output directory. Set a new `output` path and run preparation there when starting another configuration. Test evaluation requires a matching validation selection.
 
 For a custom Stage B generation run, use
-`../scripts/validate_retrieval_run.sh <run-directory-or-checkpoint>`. It derives
+`weightflow retrieval validate --checkpoint <run-directory-or-checkpoint>`. It derives
 the compatible Stage A manifest from that checkpoint, tunes and evaluates on
 validation only, and writes to a run-specific output directory. It does not run
-test evaluation.
+test evaluation. Results go to `Retrieval/outputs/validation_<run name>` unless `--output` is given.
 
 | Artifact | Contents |
 |---|---|

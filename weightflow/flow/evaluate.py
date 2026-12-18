@@ -10,7 +10,7 @@ import torch
 
 from weightflow.flow.corpus import TeacherCorpus
 from weightflow.flow.matching import loss, source
-from weightflow.flow.models import load_generator
+from weightflow.flow.models import checkpoint_path, load_generator
 from weightflow.flow.plots import plot_results
 from weightflow.io import device_for
 from weightflow.mlp import batched_forward, retrieval_model, unflatten
@@ -313,10 +313,10 @@ def evaluate(path, out=None, device_name="auto"):
     print(json.dumps(report, indent=2))
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description="Held-out generative weight evaluation")
-    p.add_argument("--checkpoint", required=True)
+    p.add_argument("--checkpoint", required=True, help="Checkpoint file or run directory")
     p.add_argument("--output")
     p.add_argument("--device", default="auto")
-    args = p.parse_args()
-    evaluate(args.checkpoint, args.output, args.device)
+    args = p.parse_args(argv)
+    evaluate(checkpoint_path(args.checkpoint), args.output, args.device)

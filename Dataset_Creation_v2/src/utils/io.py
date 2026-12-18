@@ -22,7 +22,7 @@ if run:
 
 def config():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=Path, default=HERE / "configs/multi_positive.yaml")
+    parser.add_argument("--config", type=Path, default=ROOT / "configs/teachers/multi_positive.yaml")
     parser.add_argument("--steps", type=int, help="Override optimizer updates per teacher")
     args = parser.parse_args()
     cfg = read_config(args.config)

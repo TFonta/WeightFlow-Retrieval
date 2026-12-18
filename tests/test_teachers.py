@@ -1,14 +1,46 @@
 """Integration and numerical checks using actual cached COCO data and trained teachers."""
 
+import os
 from copy import deepcopy
 
 import numpy as np
+import pytest
 import torch
 
-from weightflow.io import load_tensor
+from weightflow.io import REPO_ROOT, load_tensor, locate, path_of, read_config
 from weightflow.mlp import RetrievalMLP, flatten, unflatten
 from weightflow.teachers.sampling import candidate_pools, step_candidates
 from weightflow.teachers.trainer import teacher_rng, train_teachers
+
+
+@pytest.fixture(scope="module", autouse=True)
+def workdir():
+    """The original Stage A config names its storage relative to ``Dataset_Creation/``."""
+    previous = os.getcwd()
+    os.chdir(REPO_ROOT / "Dataset_Creation")
+    yield
+    os.chdir(previous)
+
+
+@pytest.fixture(scope="module")
+def config(pytestconfig):
+    torch.set_num_threads(2)
+    return read_config(locate(pytestconfig.getoption("--config")))
+
+
+@pytest.fixture(scope="module")
+def features(config):
+    return load_tensor(path_of(config["storage"]["features"]))
+
+
+@pytest.fixture(scope="module")
+def directory(config):
+    return path_of(config["storage"]["directory"])
+
+
+@pytest.fixture(scope="module")
+def manifest(directory):
+    return load_tensor(directory / "manifest.pt")
 
 
 def test_feature_integrity(features):

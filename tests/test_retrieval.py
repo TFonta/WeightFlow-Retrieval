@@ -22,7 +22,7 @@ from weightflow.retrieval.scoring import (
 @pytest.fixture(scope="module")
 def cfg():
     torch.set_num_threads(3)
-    c = read_config(resolve("Retrieval/configs/retrieval.yaml"))
+    c = read_config(resolve("configs/retrieval/retrieval.yaml"))
     c["execution"]["device"] = "cpu"
     return c
 

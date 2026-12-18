@@ -7,7 +7,7 @@ import torch
 from weightflow.clip import Clip
 from weightflow.flow.corpus import TeacherCorpus
 from weightflow.flow.matching import source
-from weightflow.flow.models import load_generator
+from weightflow.flow.models import checkpoint_path, load_generator
 from weightflow.io import device_for, resolve, save_tensor
 from weightflow.mlp import unflatten
 
@@ -74,9 +74,9 @@ def generate(args):
     print(f"Saved {list(w.shape)} weights to {out}")
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description="Generate retrieval-MLP parameters")
-    p.add_argument("--checkpoint", required=True)
+    p.add_argument("--checkpoint", required=True, help="Checkpoint file or run directory")
     inputs = p.add_mutually_exclusive_group(required=True)
     inputs.add_argument("--query", action="append")
     inputs.add_argument("--query-id", action="append", type=int)
@@ -88,4 +88,6 @@ def main():
     p.add_argument("--state-dicts", action="store_true")
     p.add_argument("--output")
     p.add_argument("--device", default="auto")
-    generate(p.parse_args())
+    args = p.parse_args(argv)
+    args.checkpoint = checkpoint_path(args.checkpoint)
+    generate(args)

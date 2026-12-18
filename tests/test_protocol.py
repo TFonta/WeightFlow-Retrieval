@@ -49,7 +49,7 @@ def test_touching_artifacts_keeps_content_signature(fake):
 
 def test_saved_selection_signatures_are_accepted():
     """Existing experiment outputs keep validating (legacy mtime fingerprints)."""
-    cfg = read_config(resolve("Retrieval/configs/retrieval.yaml"))
+    cfg = read_config(resolve("configs/retrieval/retrieval.yaml"))
     stored = json.loads(resolve("Retrieval/outputs/experiment/selection.json").read_text())
     assert signature_ok(stored["signature"], cfg)
     cfg["retrieval"]["aggregation"] = "max"
@@ -57,7 +57,7 @@ def test_saved_selection_signatures_are_accepted():
 
 
 def test_retriever_does_not_mutate_the_config():
-    cfg = read_config(resolve("Retrieval/configs/retrieval.yaml"))
+    cfg = read_config(resolve("configs/retrieval/retrieval.yaml"))
     cfg["execution"]["device"] = "cpu"
     assert cfg["retrieval"]["alpha"] is None
     before, fingerprint = copy.deepcopy(cfg), signature(cfg)

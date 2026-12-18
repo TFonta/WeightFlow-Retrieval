@@ -8,7 +8,16 @@ import numpy as np
 import pandas as pd
 import torch
 
-from weightflow.io import load_tensor, read_config, resolve, save_json, write_csv
+from weightflow.io import (
+    add_config_args,
+    config_from_args,
+    load_tensor,
+    locate,
+    read_config,
+    resolve,
+    save_json,
+    write_csv,
+)
 from weightflow.retrieval.experiment import (
     benchmark,
     bootstrap_nonempty,
@@ -470,18 +479,18 @@ def compare(cfg, orig):
     print(test.to_string(), flush=True)
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description="Held-out caption-to-image evaluation")
-    p.add_argument("--config", default="Retrieval/configs/retrieval.yaml")
+    add_config_args(p, "configs/retrieval/retrieval.yaml")
     p.add_argument("--split", choices=["val", "test"])
     p.add_argument(
         "--compare-with",
         metavar="BASELINE_CONFIG",
         help="Comparison mode: evaluate --config against this baseline config on val and test",
     )
-    a = p.parse_args()
-    cfg = read_config(a.config)
+    a = p.parse_args(argv)
+    cfg = config_from_args(a)
     if a.compare_with:
-        compare(cfg, read_config(a.compare_with))
+        compare(cfg, read_config(locate(a.compare_with)))
     else:
         evaluate(cfg, a.split or cfg["data"]["split"])

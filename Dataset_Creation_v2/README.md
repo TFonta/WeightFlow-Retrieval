@@ -4,52 +4,31 @@ Semantic v2 fits four retrieval MLPs per caption with confidence-weighted multi-
 
 ## Code layout
 
-The layout follows the original `Dataset_Creation/` stage:
-
-```text
-Dataset_Creation_v2/
-├── configs/
-├── scripts/                 # Thin command-line entry points
-├── src/
-│   ├── data/semantic_positives.py
-│   ├── training/build.py
-│   ├── training/teacher_trainer.py
-│   ├── evaluation/analysis.py
-│   ├── evaluation/verification.py
-│   ├── utils/io.py
-│   └── pipeline.py          # Full A/B/C orchestration
-├── outputs/                # Existing artifacts, unchanged
-└── README.md
-```
-
-The MLP, parameter specification, sampling and tensor storage are shared with
-original Stage A instead of copied into v2. Numerical teacher optimization lives
-in `src/training/teacher_trainer.py`; shard construction lives in `build.py`.
-Commands live only in `scripts/`; import reusable functions from the fully qualified
-`Dataset_Creation_v2.src` modules. Feature extraction continues to use the original
-Stage A cache. The repository-level [Bash launchers](../scripts/README.md) select
-the appropriate scripts, configuration and output directory.
+The implementation is the `weightflow.teachers` package, shared with original Stage A: `build.py` (one shard builder for both variants), `trainer.py`, `sampling.py`, `losses.py`, `mining.py`, `verify.py`, `analysis.py`, and `cli.py` for the commands below. Semantic configs are in [configs/teachers/](../configs/teachers/); this folder keeps the `outputs/` artifacts, `PROGRESS.md` (the experiment log, no longer written by code) and thin compatibility wrappers that phase 6 of the refactor removes. The MLP, parameter specification, sampling and tensor storage are shared with original Stage A. Feature extraction continues to use the original Stage A cache.
 
 ## Run
 
-To vary the optimization budget, use the [shorter-run launcher](../scripts/README.md#shorter-semantic-teacher-runs):
-`./scripts/train_stage_a.sh semantic pilot --steps 25 --run semantic_pilot_25steps`.
-This overrides optimizer updates per teacher and writes to a separate directory.
-The Python commands accept the same `--steps` option for matching analysis and verification.
-Run both checks with `./scripts/evaluate_stage_a_semantic.sh pilot --steps 25 --run semantic_pilot_25steps`.
-
-From the repository root, use the existing environment. The feature cache and original manifest paths are in [the configuration](configs/multi_positive.yaml). FAISS is required for mining. Each script accepts `--config`.
+From the repository root, use the existing environment (`pip install -e .`). The feature cache and original manifest paths are in [the configuration](../configs/teachers/multi_positive.yaml). FAISS is required for mining. Each command accepts `--config`, `--output` (the run directory) and `--steps`. Without `--output`, the three shipped configs write to `Dataset_Creation_v2/outputs` (`multi_positive`), `.../stage_a_full` (`multi_positive_full`) and `.../stage_a_train_only` (`multi_positive_train_only`); any other config needs `--output`.
 
 ```bash
 conda activate weightflow
-python Dataset_Creation_v2/scripts/mine_positives.py
+weightflow teachers mine
 cat Dataset_Creation_v2/outputs/mining.json
-python Dataset_Creation_v2/scripts/build_weight_dataset.py
-python Dataset_Creation_v2/scripts/analyze_weight_dataset.py
-python Dataset_Creation_v2/scripts/verify.py
+weightflow teachers build-semantic
+weightflow teachers analyze-semantic
+weightflow teachers verify
 ```
 
-The same commands work with `conda run -n weightflow python ...`. Rerun the builder to verify and skip completed shards and assemble the manifest. Each shard is written atomically, and a lock prevents concurrent builders. For a different configuration, set `WEIGHTFLOW_V2_RUN` to a new name (e.g. `threshold_trial`) for every command to use a separate directory under outputs.
+`make semantic-pilot` runs build, verify and analysis. To vary the optimization budget, override the optimizer updates per teacher and write to a separate directory, using the same options for matching analysis and verification:
+
+```bash
+RUN="--steps 25 --output Dataset_Creation_v2/outputs/semantic_pilot_25steps"
+weightflow teachers build-semantic $RUN
+weightflow teachers verify $RUN
+weightflow teachers analyze-semantic $RUN
+```
+
+Rerun the builder to verify and skip completed shards and assemble the manifest. Each shard is written atomically, and a lock prevents concurrent builders. For a different configuration, point `--output` at a new directory under `outputs/`.
 
 ## Mining and supervision
 
@@ -115,15 +94,15 @@ The full-scale Stage B configuration preserves the original residual-flow archit
 Run or resume all stages with:
 
 ```bash
-conda run -n weightflow python Dataset_Creation_v2/scripts/run_full_pipeline.py --stage all
+weightflow pipeline semantic
 ```
 
-The completed Stage B run trained for six epochs on 1,490,812 teachers, with 165,640 validation teachers. `--stage all` checks the existing Stage A/B artifacts and invokes `Retrieval/evaluate_semantic_locked.py` for the final comparison. That command preserves the original ensemble's eight draws, five Euler steps and aggregation, selects alpha for each semantic scorer on validation, reuses compatible original ranks, and writes paired image-clustered intervals under `Retrieval/outputs/semantic_full/comparison/`. The [completed report](../Retrieval/outputs/semantic_full/comparison/REPORT.md) records the results and the limitation that this is a repeated COCO comparative benchmark.
+The completed Stage B run trained for six epochs on 1,490,812 teachers, with 165,640 validation teachers. `--stage all` checks the existing Stage A/B artifacts and runs `weightflow retrieval evaluate --config configs/retrieval/semantic_full.yaml --compare-with configs/retrieval/retrieval.yaml` for the final comparison. That command preserves the original ensemble's eight draws, five Euler steps and aggregation, selects alpha for each semantic scorer on validation, reuses compatible original ranks, and writes paired image-clustered intervals under `Retrieval/outputs/semantic_full/comparison/`. The [completed report](../Retrieval/outputs/semantic_full/comparison/REPORT.md) records the results and the limitation that this is a repeated COCO comparative benchmark.
 
 Individual stages `stage-a`, `stage-a-train-only`, `stage-b`, `stage-b-eval` and `stage-c` resume their respective artifacts. Stage C uses the same fixed-protocol comparison whether invoked individually or through `--stage all`. For that comparison alone, run:
 
 ```bash
-conda run --no-capture-output -n weightflow python Dataset_Creation_v2/scripts/run_full_pipeline.py --stage stage-c
+weightflow pipeline semantic --stage stage-c
 ```
 
-Stage A checkpoints each shard; Stage B resumes from `latest.pt`; completed reports are checked before the runner skips them. Full-scale configuration files are [full Stage A](configs/multi_positive_full.yaml), [Stage B train-only corpus](configs/multi_positive_train_only.yaml), [Stage B](../Weights_Generation/configs/residual_flow_semantic_full.yaml), and [Stage C](../Retrieval/configs/semantic_full.yaml). For direct v2 build, mining or verification commands, combine the corresponding `--config` with `WEIGHTFLOW_V2_RUN=stage_a_full` or `WEIGHTFLOW_V2_RUN=stage_a_train_only` so output paths match the runner.
+Stage A checkpoints each shard; Stage B resumes from `latest.pt`; completed reports are checked before the runner skips them. Full-scale configuration files are [full Stage A](../configs/teachers/multi_positive_full.yaml), [Stage B train-only corpus](../configs/teachers/multi_positive_train_only.yaml), [Stage B](../configs/flow/residual_flow_semantic_full.yaml), and [Stage C](../configs/retrieval/semantic_full.yaml). Direct build, mining or verification commands with those configs use the same output directories as the runner. The runner logs each step under `Dataset_Creation_v2/outputs/stage_a_full/logs/`.

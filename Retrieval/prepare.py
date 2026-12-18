@@ -1,12 +1,6 @@
-import argparse
+"""Compatibility wrapper for ``weightflow retrieval prepare``."""
 
-import torch
-
-from weightflow.io import read_config
-from weightflow.retrieval.features import prepare
+from weightflow.retrieval.features import main
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("--config", default="Retrieval/configs/retrieval.yaml")
-    torch.set_num_threads(3)
-    print(prepare(read_config(p.parse_args().config)))
+    main()

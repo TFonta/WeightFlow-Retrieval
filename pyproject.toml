@@ -9,6 +9,9 @@ description = "WeightFlow: generated retrieval networks (teachers, flow matching
 requires-python = ">=3.11"
 dependencies = ["torch", "pyyaml", "open_clip_torch", "pillow", "tqdm", "pandas"]
 
+[project.scripts]
+weightflow = "weightflow.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["weightflow*"]
 

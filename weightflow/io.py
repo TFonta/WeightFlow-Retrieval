@@ -20,6 +20,10 @@ __all__ = [
     "save_json",
     "write_csv",
     "resolve",
+    "apply_overrides",
+    "add_config_args",
+    "config_from_args",
+    "locate",
 ]
 
 
@@ -86,3 +90,41 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 def resolve(path):
     """Resolve a repo-relative (or ``~``) path against the repository root."""
     return REPO_ROOT / Path(path).expanduser()
+
+
+def apply_overrides(cfg, items):
+    """Set ``section.key=value`` overrides (values parsed as YAML) on a loaded config."""
+    for item in items or ():
+        key, sep, raw = item.partition("=")
+        if not sep or not key:
+            raise ValueError(f"Override must look like section.key=value, got {item!r}")
+        *parents, leaf = key.split(".")
+        node = cfg
+        for name in parents:
+            if not isinstance(node, dict) or name not in node:
+                raise KeyError(f"Override {key!r}: no section {name!r} in the config")
+            node = node[name]
+        node[leaf] = yaml.safe_load(raw)
+    return cfg
+
+
+def add_config_args(parser, default=None):
+    """Add ``--config`` and repeatable ``--set KEY=VALUE`` options to a parser."""
+    parser.add_argument("--config", default=default, required=default is None)
+    parser.add_argument(
+        "--set",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help="Override a config value for this run, e.g. --set training.epochs=5",
+    )
+
+
+def locate(path):
+    """A path as given if it exists, else relative to the repository root."""
+    path = Path(path).expanduser()
+    return path if path.exists() else REPO_ROOT / path
+
+
+def config_from_args(args):
+    return apply_overrides(read_config(locate(args.config)), getattr(args, "set", None))

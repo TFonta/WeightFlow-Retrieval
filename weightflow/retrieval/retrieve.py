@@ -7,7 +7,7 @@ from pathlib import Path
 
 import torch
 
-from weightflow.io import read_config
+from weightflow.io import add_config_args, config_from_args
 from weightflow.retrieval.features import Encoder, cache_split
 from weightflow.retrieval.retriever import Retriever
 
@@ -15,7 +15,7 @@ __all__ = ["retrieve", "main"]
 
 
 def retrieve(args):
-    cfg = read_config(args.config)
+    cfg = config_from_args(args)
     if args.device:
         cfg["execution"]["device"] = args.device
     if args.checkpoint:
@@ -75,11 +75,11 @@ def retrieve(args):
     print(result)
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(
         description="Rank held-out gallery images for text using a trained weight generator"
     )
-    p.add_argument("--config", default="Retrieval/configs/retrieval.yaml")
+    add_config_args(p, "configs/retrieval/retrieval.yaml")
     source = p.add_mutually_exclusive_group()
     source.add_argument("--checkpoint")
     source.add_argument(
@@ -96,4 +96,4 @@ def main():
     p.add_argument("--device")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--output")
-    retrieve(p.parse_args())
+    retrieve(p.parse_args(argv))

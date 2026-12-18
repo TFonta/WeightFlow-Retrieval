@@ -20,23 +20,23 @@ Every model reconstructed 512 finite generated MLPs in evaluation. The [raw-capt
 
 ## Run or load a checkpoint
 
-Run these commands from the **repository root** in the existing `weightflow` environment. Each command also works with `conda run -n weightflow` before `python`.
+Run these commands from the **repository root** in the existing `weightflow` environment. The package is installed with `pip install -e .`; with a noninteractive shell, prefix each command with `conda run --no-capture-output -n weightflow python -m`.
 
 ```bash
 conda activate weightflow
 
-python Weights_Generation/generate.py \
-  --checkpoint Weights_Generation/outputs/deepweightflow/best.pt \
+weightflow flow generate \
+  --checkpoint Weights_Generation/outputs/deepweightflow \
   --query "A dog running on the beach" --num-samples 4 --num-steps 50 \
   --state-dicts --output Weights_Generation/outputs/dog_weights.pt
 
-python Weights_Generation/evaluate.py \
-  --checkpoint Weights_Generation/outputs/deepweightflow/best.pt
+weightflow flow evaluate \
+  --checkpoint Weights_Generation/outputs/deepweightflow
 
-python -m pytest Weights_Generation/tests -q
+python -m pytest tests/test_flow.py -q
 ```
 
-For cached embeddings, replace `--query` with `--query-id SENTENCE_ID`. Repeat the selected flag for multiple queries. Use `--solver euler` or `--solver rk4`, `--seed`, and optionally `--trajectory`. The output contains `weights[B,K,8353]`, the conditioning embeddings, parameter specification, seed and solver settings. An optional trajectory has shape `[steps+1,B,K,representation_dim]`. New text uses the same OpenCLIP backbone, pretrained weights, tokenizer and final L2 normalization as Stage A.
+A `--checkpoint` directory means its `best.pt`; a file path selects a specific checkpoint. For cached embeddings, replace `--query` with `--query-id SENTENCE_ID`. Repeat the selected flag for multiple queries. Use `--solver euler` or `--solver rk4`, `--seed`, and optionally `--trajectory`. The output contains `weights[B,K,8353]`, the conditioning embeddings, parameter specification, seed and solver settings. An optional trajectory has shape `[steps+1,B,K,representation_dim]`. New text uses the same OpenCLIP backbone, pretrained weights, tokenizer and final L2 normalization as Stage A.
 
 ```python
 import torch
@@ -67,16 +67,21 @@ The loader memory-maps the manifest and shards, filters by teacher validity and 
 ## Training
 
 ```bash
-python Weights_Generation/train.py --config Weights_Generation/configs/deepweightflow.yaml
-python Weights_Generation/train.py --config Weights_Generation/configs/residual_flow.yaml
-python Weights_Generation/train.py --config Weights_Generation/configs/pca_flow.yaml
+weightflow flow train --config configs/flow/deepweightflow.yaml
+weightflow flow train --config configs/flow/residual_flow.yaml
+weightflow flow train --config configs/flow/pca_flow.yaml
 
-python Weights_Generation/train.py \
-  --config Weights_Generation/configs/deepweightflow.yaml \
-  --resume Weights_Generation/outputs/deepweightflow/latest.pt
+# Continue an interrupted run (uses <training.output>/latest.pt when it exists)
+weightflow flow train --config configs/flow/deepweightflow.yaml --resume auto
+
+# Train on another Stage A run with a separate output directory and a shorter budget
+weightflow flow train --config configs/flow/residual_flow.yaml \
+  --set data.weights_path=Dataset_Creation_v2/outputs/stage_a_full/manifest.pt \
+  --set training.output=Weights_Generation/outputs/residual_flow_from_v2 \
+  --set training.epochs=3
 ```
 
-For a new experiment, choose a fresh `training.output`. For an interrupted experiment, resume the matching configuration. `--device cuda:1` selects a particular GPU; `--device cpu` uses CPU. The six-epoch budget and batch size of 512 are starting points for these full-partition runs. Architecture width, precision, optimizer settings, accumulation, patience, condition dropout, noise and integration settings are configurable.
+For a new experiment, choose a fresh `training.output`. For an interrupted experiment, resume the matching configuration. `--resume PATH` continues from a specific checkpoint; training into an existing output directory without resuming raises an error. `--set section.key=value` overrides any config value for one run. `--device cuda:1` selects a particular GPU; `--device cpu` uses CPU. The six-epoch budget and batch size of 512 are starting points for these full-partition runs. Architecture width, precision, optimizer settings, accumulation, patience, condition dropout, noise and integration settings are configurable.
 
 - **Preprocessing.** The default target is the residual from the shared Stage A reference. Per-layer normalization pools every weight and bias coordinate of a linear layer, including variance between coordinate means. Global and per-parameter modes and absolute weights are supported. Standard deviations are floored at the configured epsilon. Because the official-split filter changes the population, these runs refit moments from eligible training teachers. The stored inverse restores original units and the reference.
 - **Optional alignment.** Set `alignment.enabled: true` to minimize distance to the common reference by alternating Hungarian assignments for hidden-neuron permutations. Each assignment reorders incoming rows, bias entries and outgoing columns together. The loader checks equivalent outputs on real cached image embeddings before atomically caching each aligned shard. A full alignment pass needs additional disk space and CPU time. Shared initialization makes this an experimental switch.

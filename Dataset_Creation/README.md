@@ -6,30 +6,23 @@ The completed dataset contains **1,000 COCO caption queries × 4 teachers × 8,3
 
 ## Run the pipeline
 
-Run from `Dataset_Creation/`. The `weightflow` environment on this host uses Python 3.11.18, PyTorch 2.8.0 and torchvision 0.23.0 with CUDA 12.8. On a new Linux x86-64 host, create it with `conda env create -f environment.yml`. The environment file pins the installed packages. The pipeline also runs on CPU with `training.device: cpu`. For a CPU-only installation, use the CPU wheels for the same torch and torchvision versions and omit the CUDA runtime packages.
+Run from the repository root with the package installed (`pip install -e .`); `teachers extract|build` change into `Dataset_Creation/` themselves, so the storage paths in the config resolve as before (`--workdir` changes that). The `weightflow` environment on this host uses Python 3.11.18, PyTorch 2.8.0 and torchvision 0.23.0 with CUDA 12.8. On a new Linux x86-64 host, create it with `conda env create -f environment.yml` (at the repository root). The environment file pins the installed packages. The pipeline also runs on CPU with `training.device: cpu`. For a CPU-only installation, use the CPU wheels for the same torch and torchvision versions and omit the CUDA runtime packages.
 
 Set `dataset.annotations` to the Karpathy `dataset_coco.json` and `dataset.image_root` to the parent of `train2014/` and `val2014/`. The extractor also reads `train2014.zip` and `val2014.zip` directly. Both paths default to the COCO installation under `~/dataset/COCO`. The Karpathy labels determine membership independently of the 2014 folder names. The full standard training pool includes `train` and `restval`. Set `include_restval: false` for the literal `train` label alone. The prepared cache contains 113,287 images and 566,747 captions. [Karpathy COCO split annotations](https://cs.stanford.edu/people/karpathy/deepimagesent/) · [COCO downloads](https://cocodataset.org/#download)
 
 ```bash
 conda activate weightflow
-python scripts/extract_features.py --config configs/stage_a.yaml
-python scripts/build_weight_dataset.py --config configs/stage_a.yaml
-python scripts/analyze_weight_dataset.py --dataset outputs/stage_a/weights.pt
-python -m pytest -q
+weightflow teachers extract --config configs/teachers/stage_a.yaml
+weightflow teachers build   --config configs/teachers/stage_a.yaml
+weightflow teachers analyze --dataset Dataset_Creation/outputs/stage_a
+python -m pytest -q tests/test_teachers.py --config configs/teachers/stage_a.yaml
 ```
 
-With a noninteractive shell, use the same working directory and prefix each command with `conda run -n weightflow`.
-
-```bash
-conda run -n weightflow python scripts/extract_features.py --config configs/stage_a.yaml
-conda run -n weightflow python scripts/build_weight_dataset.py --config configs/stage_a.yaml
-conda run -n weightflow python scripts/analyze_weight_dataset.py --dataset outputs/stage_a/manifest.pt
-conda run -n weightflow python -m pytest tests -q --config configs/stage_a.yaml
-```
+With a noninteractive shell, prefix each command with `conda run --no-capture-output -n weightflow python -m` (for example `... python -m weightflow teachers build --config ...`). `make original` runs the whole original experiment.
 
 ## From captions to weights
 
-[configs/stage_a.yaml](configs/stage_a.yaml) controls data paths, the encoder, extraction batch size, seed, query count, architecture, optimizer settings, negative counts, evaluation candidates, parallel teacher count and shard size. Paths are relative to the working directory. Setting `dataset.max_queries` to `null` selects all training captions.
+[configs/teachers/stage_a.yaml](../configs/teachers/stage_a.yaml) controls data paths, the encoder, extraction batch size, seed, query count, architecture, optimizer settings, negative counts, evaluation candidates, parallel teacher count and shard size. Paths are relative to `Dataset_Creation/`. Setting `dataset.max_queries` to `null` selects all training captions.
 
 1. Feature extraction runs frozen OpenCLIP inference. The default loader verifies and reuses the official OpenAI ViT-B/32 checkpoint in `~/.cache/clip`. Other pretrained tags use the OpenCLIP model factory. CUDA inference uses autocast. Both modalities are normalized and saved as float32. The cache includes the original captions, Karpathy sentence IDs, COCO image IDs, caption-to-image row indices and encoder provenance. [OpenCLIP OpenAI checkpoint loader](https://github.com/mlfoundations/open_clip/blob/v3.2.0/src/open_clip/openai.py)
 2. Construction draws caption IDs uniformly without replacement using the configured seed. All teachers share one MLP reference. The default MLP has two GELU hidden layers of widths 16 and 8. Its input is the image embedding alone. A teacher scores an image as `q @ z + alpha * mlp(z)`. For explicit additional relevance labels, point `dataset.relevance` to a JSON object mapping string sentence IDs to lists of integer COCO image IDs. The associated image is always included. Additional positives for selected queries must belong to the cached training pool.
@@ -42,9 +35,9 @@ conda run -n weightflow python -m pytest tests -q --config configs/stage_a.yaml
 The full run covers all 566,747 Karpathy training captions. It uses the same feature cache and trains four teachers per caption for 100 steps. Two GPU workers wrote disjoint shards of up to 128 queries, each optimizing up to 128 independent teachers per batch. All 2,266,988 teachers passed the numerical validity checks. The grouped weight partitions contain 510,063 training queries and 56,684 validation queries. The 4,428 shards and their [manifest](outputs/stage_a_full/manifest.pt) occupy 163.41 GB together. Load the manifest with `WeightDataset`. To reproduce the run from `Dataset_Creation/`, use the commands below.
 
 ```bash
-conda run -n weightflow python scripts/build_weight_dataset.py --config configs/stage_a_full.yaml
-conda run -n weightflow python -m pytest tests -q --config configs/stage_a_full.yaml
-conda run -n weightflow python scripts/analyze_weight_dataset.py --dataset outputs/stage_a_full/manifest.pt
+weightflow teachers build --config configs/teachers/stage_a_full.yaml
+python -m pytest -q tests/test_teachers.py --config configs/teachers/stage_a_full.yaml
+weightflow teachers analyze --dataset Dataset_Creation/outputs/stage_a_full/manifest.pt
 ```
 
 Completed query shards are saved by atomic rename. Rerunning the build command reuses compatible shards and retrains the unfinished shard from its deterministic starting point. A file lock excludes simultaneous writers. Run fingerprints include the configuration, feature-file digest, relevance annotations, reference weights and runtime information. Use a new `storage.directory` for changed experiments. When changing the encoder or source split, also select a new `storage.features` path. Choosing `storage.consolidate: false` produces only the sharded form and avoids materializing all weights together. Analysis and the PyTorch Dataset accept either form. Images must fit on the selected training device for exact cosine mining.

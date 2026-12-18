@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import torch
 
-from weightflow.io import read_config, resolve, save_json, write_csv
+from weightflow.io import add_config_args, config_from_args, resolve, save_json, write_csv
 from weightflow.retrieval.experiment import (
     benchmark,
     bootstrap_nonempty,
@@ -197,17 +197,17 @@ def alpha_controls(cfg):
     print(pd.DataFrame(results).groupby(["method", "alpha"])[["r1", "mean_recall"]].mean())
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(
         description="Validation-only retrieval sweeps and configuration selection"
     )
-    p.add_argument("--config", default="Retrieval/configs/retrieval.yaml")
-    select(read_config(p.parse_args().config))
+    add_config_args(p, "configs/retrieval/retrieval.yaml")
+    select(config_from_args(p.parse_args(argv)))
 
 
-def controls_main():
+def controls_main(argv=None):
     p = argparse.ArgumentParser(
         description="Compare locked ensemble with independently alpha-tuned controls"
     )
-    p.add_argument("--config", default="Retrieval/configs/retrieval.yaml")
-    alpha_controls(read_config(p.parse_args().config))
+    add_config_args(p, "configs/retrieval/retrieval.yaml")
+    alpha_controls(config_from_args(p.parse_args(argv)))

@@ -103,7 +103,7 @@ def verify_semantic(cfg, out):
     torch.testing.assert_close(grad[0, :-1], (probs - target[0, :-1]) / tau)
     assert grad[0, -1] == 0
     if (out / "manifest.pt").exists():
-        conf = read_config(REPO_ROOT / "Weights_Generation/configs/residual_flow.yaml")
+        conf = read_config(REPO_ROOT / "configs/flow/residual_flow.yaml")
         conf["data"]["weights_path"] = str(out / "manifest.pt")
         corpus = TeacherCorpus(conf)
         header = corpus.header

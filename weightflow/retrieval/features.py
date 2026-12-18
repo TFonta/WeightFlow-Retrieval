@@ -1,5 +1,6 @@
 """Frozen held-out features and cross-stage provenance checks."""
 
+import argparse
 import json
 from importlib.metadata import version
 from pathlib import Path
@@ -10,7 +11,15 @@ from torch.utils.data import DataLoader
 from weightflow.clip import Clip, CocoImages, clip_cache_dir
 from weightflow.coco import split_records
 from weightflow.flow.corpus import TeacherCorpus
-from weightflow.io import device_for, file_digest, load_tensor, resolve, save_tensor
+from weightflow.io import (
+    add_config_args,
+    config_from_args,
+    device_for,
+    file_digest,
+    load_tensor,
+    resolve,
+    save_tensor,
+)
 
 __all__ = [
     "Encoder",
@@ -20,6 +29,7 @@ __all__ = [
     "read_audit",
     "audit",
     "prepare",
+    "main",
 ]
 
 
@@ -177,3 +187,11 @@ def prepare(cfg):
         k: (v["images"], v["queries"], len(v["repeated_training_text_query_ids"]))
         for k, v in report["splits"].items()
     }
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Cache held-out features and write the leakage audit")
+    add_config_args(p, "configs/retrieval/retrieval.yaml")
+    args = p.parse_args(argv)
+    torch.set_num_threads(3)
+    print(prepare(config_from_args(args)))

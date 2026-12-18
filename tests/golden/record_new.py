@@ -36,7 +36,7 @@ def stage_a_original(scratch):
     from weightflow.teachers.build import normalization, partition, single_shard
     from weightflow.teachers.sampling import candidate_pools
 
-    base = read_config(ROOT / "Dataset_Creation/configs/stage_a.yaml")
+    base = read_config(ROOT / "configs/teachers/stage_a.yaml")
     base["teacher"]["optimization_steps"] = 8
     base["training"].update(device="cpu", teacher_batch_size=8)
     features = load_tensor(FEATURES)
@@ -112,7 +112,7 @@ def stage_a_semantic(scratch):
     from weightflow.teachers.build import semantic_shard
     from weightflow.teachers.mining import mine
 
-    cfg = read_config(ROOT / "Dataset_Creation_v2/configs/multi_positive_train_only.yaml")
+    cfg = read_config(ROOT / "configs/teachers/multi_positive_train_only.yaml")
     features = load_tensor(FEATURES)
     manifest = load_tensor(TRAIN_ONLY / "manifest.pt")
     mined = load_tensor(TRAIN_ONLY / "neighbors.pt")
@@ -225,7 +225,7 @@ def stage_c(scratch):
     # Multithreaded CPU GEMMs change reduction order between runs (~1e-8, enough to
     # flip a near-tie rank). One thread makes this section bitwise reproducible.
     torch.set_num_threads(1)
-    cfg = read_config(ROOT / "Retrieval/configs/retrieval.yaml")
+    cfg = read_config(ROOT / "configs/retrieval/retrieval.yaml")
     cfg["execution"]["device"] = "cpu"
     rt = Retriever(cfg)
     data = cache_split(cfg, "val")

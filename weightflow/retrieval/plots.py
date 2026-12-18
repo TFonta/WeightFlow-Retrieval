@@ -15,7 +15,7 @@ import pandas as pd  # noqa: E402
 import torch  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from weightflow.io import read_config, resolve  # noqa: E402
+from weightflow.io import add_config_args, config_from_args, resolve  # noqa: E402
 from weightflow.retrieval.features import cache_split  # noqa: E402
 from weightflow.retrieval.retriever import Retriever  # noqa: E402
 
@@ -225,10 +225,10 @@ def plot_results(cfg, split):
     pd.DataFrame(examples).to_csv(visual / "examples.csv", index=False)
 
 
-def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--config", default="Retrieval/configs/retrieval.yaml")
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Plot held-out retrieval results")
+    add_config_args(p, "configs/retrieval/retrieval.yaml")
     p.add_argument("--split", choices=["val", "test"], default="test")
-    a = p.parse_args()
+    a = p.parse_args(argv)
     torch.set_num_threads(3)
-    plot_results(read_config(a.config), a.split)
+    plot_results(config_from_args(a), a.split)

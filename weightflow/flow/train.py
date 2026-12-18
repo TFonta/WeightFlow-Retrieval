@@ -13,7 +13,14 @@ from weightflow.flow.corpus import TeacherCorpus
 from weightflow.flow.matching import loss
 from weightflow.flow.models import WeightFlow
 from weightflow.flow.preprocessing import fit, fit_pca
-from weightflow.io import device_for, load_tensor, read_config, resolve, save_tensor
+from weightflow.io import (
+    add_config_args,
+    config_from_args,
+    device_for,
+    load_tensor,
+    resolve,
+    save_tensor,
+)
 
 __all__ = ["train", "main"]
 
@@ -212,10 +219,18 @@ def _train(cfg, out, resume, device_name):
     print(f"Best EMA validation loss {best:.6f} in {out}", flush=True)
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description="Train a continuous-text conditional weight flow")
-    parser.add_argument("--config", required=True)
-    parser.add_argument("--resume")
+    add_config_args(parser)
+    parser.add_argument(
+        "--resume",
+        help="Checkpoint to resume from; 'auto' uses <training.output>/latest.pt if it exists",
+    )
     parser.add_argument("--device")
-    args = parser.parse_args()
-    train(read_config(args.config), args.resume, args.device)
+    args = parser.parse_args(argv)
+    cfg = config_from_args(args)
+    resume = args.resume
+    if resume == "auto":
+        latest = resolve(cfg["training"]["output"]) / "latest.pt"
+        resume = str(latest) if latest.exists() else None
+    train(cfg, resume, args.device)

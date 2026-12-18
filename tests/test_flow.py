@@ -17,7 +17,7 @@ from weightflow.mlp import flatten, retrieval_model, unflatten
 @pytest.fixture(scope="module")
 def corpus():
     torch.set_num_threads(2)
-    cfg = read_config(resolve("Weights_Generation/configs/deepweightflow.yaml"))
+    cfg = read_config(resolve("configs/flow/deepweightflow.yaml"))
     cfg["data"]["weights_path"] = "Dataset_Creation/outputs/stage_a/weights.pt"
     return TeacherCorpus(cfg)
 

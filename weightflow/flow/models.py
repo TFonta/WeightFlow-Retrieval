@@ -5,13 +5,23 @@ Weights_Generation/LICENSE-DeepWeightFlow). Field state-dict keys and WeightFlow
 names are the checkpoint format; do not rename them.
 """
 
+from pathlib import Path
+
 import torch
 from torch import nn
 
 from weightflow.flow.matching import integrate, source
 from weightflow.io import load_tensor
 
-__all__ = ["Conditioning", "ConditionalMLP", "FilmBlock", "ResidualMLP", "WeightFlow", "load_generator"]
+__all__ = [
+    "Conditioning",
+    "ConditionalMLP",
+    "FilmBlock",
+    "ResidualMLP",
+    "WeightFlow",
+    "checkpoint_path",
+    "load_generator",
+]
 
 
 class Conditioning(nn.Module):
@@ -147,8 +157,14 @@ class WeightFlow(nn.Module):
         return (weights, result[1]) if trajectory else weights
 
 
+def checkpoint_path(path):
+    """A checkpoint file, or a run directory (meaning its ``best.pt``)."""
+    path = Path(path).expanduser()
+    return path / "best.pt" if path.is_dir() else path
+
+
 def load_generator(path, device):
-    ckpt = load_tensor(path)
+    ckpt = load_tensor(checkpoint_path(path))
     model = WeightFlow(ckpt["config"], ckpt["text_dim"], ckpt["preprocessing"])
     model.field.load_state_dict(ckpt["ema"])
     return model.to(device).eval(), ckpt
