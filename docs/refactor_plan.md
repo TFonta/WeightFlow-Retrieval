@@ -159,6 +159,26 @@ session with "Read docs/refactor_plan.md and do phase N".
 | 5 | One CLI, configs moved to `configs/`, docs rewritten (README, code guide). Remove Bash launchers per D3. | Sonnet (Haiku for doc touch-ups) |
 | 6 | Delete old folders' code (keep their `outputs/`). Full test run + `/code-review` on the diff. | Sonnet |
 
+### Phase 0 status: done (2026-12-18)
+
+- Branch `refactor`, tag `pre-refactor` (snapshot of all work before the rewrite). D1–D5: recommended options accepted.
+- `tests/golden/record_old.py` records 6 sections on CPU in ~70 s: `stage_a_original`
+  (2 variants incl. explicit extra positives, noise, fixed pool, capped positives; pools;
+  partition; 2-shard normalization), `stage_a_semantic` (with/without control arm; mining on 16
+  queries), `stage_a_analysis`, `stage_b` (3 tiny 2-epoch trainings: residual/per-layer,
+  DeepWeightFlow+PCA/global, aligned absolute/per-parameter; each followed by `evaluate`),
+  `generation` (3 real checkpoints, Euler + RK4 + trajectory), `stage_c` (B1–B9 exhaustive and
+  two-stage on 256 val queries with diversity, `retrieve` in 3 modes, FAISS/torch search,
+  shuffle, paired bootstrap on saved semantic test ranks).
+- Output `tests/golden/old.pt` (git-ignored; regenerate from tag `pre-refactor`).
+  Compare with `python tests/golden/compare.py tests/golden/old.pt tests/golden/new.pt`.
+- Two consecutive recordings are bitwise identical. Stage C needs `torch.set_num_threads(1)`:
+  multithreaded CPU matmuls vary by ~1e-8 between runs, enough to flip a near-tie rank.
+  Keep the new-code recorder single-threaded for Stage C too.
+- For later phases: write `tests/golden/record_new.py` with the same section names and keys,
+  calling the new package, then compare. Exact equality is the target; any tolerance must
+  be justified in the commit message.
+
 Exit criteria: all golden checks bit-identical (or within documented float tolerance), real-data
 tests pass, `ruff check` clean, existing checkpoints and selections load without re-running
 any experiment.
