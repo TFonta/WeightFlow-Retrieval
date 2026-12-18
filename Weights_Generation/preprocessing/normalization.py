@@ -19,7 +19,7 @@ def fit(corpus, config):
                     reference_weights=corpus.reference,
                 )
 
-        moments = stage_a_moments(shards())
+        moments = stage_a_moments(shards(), corpus.reference)
     else:
         moments = corpus.header["normalization"]
     if moments["count"] != int(corpus.mask[~corpus.validation].sum()):

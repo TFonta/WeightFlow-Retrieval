@@ -75,3 +75,8 @@ def write_csv(rows, path):
     import pandas as pd
 
     _atomic(path, lambda tmp: pd.DataFrame(rows).to_csv(tmp, index=False))
+
+
+# Repository checkout that holds configs and outputs (editable install). Relative paths in
+# the semantic Stage A and Stage B/C configs are resolved against it until configs move.
+REPO_ROOT = Path(__file__).resolve().parents[1]

@@ -25,7 +25,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 os.environ.pop("WEIGHTFLOW_V2_RUN", None)
 
-# Importing common adds Dataset_Creation/ to sys.path, making the old `src` package importable.
+# Make the old `src` package importable (at tag pre-refactor, importing
+# Weights_Generation.common did this as a side effect).
+sys.path.insert(0, str(ROOT / "Dataset_Creation"))
 import Weights_Generation.common  # noqa: E402,F401
 
 FEATURES = ROOT / "Dataset_Creation/outputs/stage_a/features.pt"

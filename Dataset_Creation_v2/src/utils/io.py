@@ -1,14 +1,17 @@
+"""Command-line settings of the semantic Stage A scripts (output directory, config).
+
+The implementation lives in ``weightflow.teachers``.
+"""
+
 import argparse
 import os
-import sys
 from pathlib import Path
+
+from weightflow.io import digest, file_digest, load_tensor, read_config, save_tensor  # noqa: F401
+from weightflow.teachers.build import semantic_inputs
 
 HERE = Path(__file__).resolve().parents[2]
 ROOT = HERE.parent
-# TODO phase 2: build.py/verification.py/analysis.py still import the old `src.*` modules.
-sys.path.insert(0, str(ROOT / "Dataset_Creation"))
-from weightflow.io import digest, file_digest, load_tensor, read_config, save_tensor as save_tensor  # noqa: E402
-
 OUT = HERE / "outputs"
 run = os.environ.get("WEIGHTFLOW_V2_RUN")
 if run:
@@ -39,13 +42,4 @@ def config():
 
 
 def inputs(cfg):
-    ds = cfg["dataset"]
-    f = load_tensor(ROOT / ds["features"])
-    h = load_tensor(ROOT / ds["original_manifest"])
-    if (
-        f["metadata"] != h["metadata"]["encoder"]
-        or file_digest(ROOT / ds["features"]) != h["metadata"]["features_sha256"]
-    ):
-        raise ValueError("Source features differ from the original teacher cache")
-    signature = digest([cfg, h["metadata"]["run_id"], "semantic-v2.1"])
-    return f, h, signature
+    return semantic_inputs(cfg, OUT)

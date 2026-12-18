@@ -1,10 +1,6 @@
 import argparse
-from pathlib import Path
-import sys
 
-# TODO phase 2: drop once the old `src.*` imports are gone.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.evaluation.analysis import analyze
+from weightflow.teachers.analysis import analyze_single
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
@@ -13,4 +9,4 @@ if __name__ == "__main__":
     parser.add_argument("--dataset", required=True)
     parser.add_argument("--output")
     args = parser.parse_args()
-    analyze(args.dataset, args.output)
+    analyze_single(args.dataset, args.output)

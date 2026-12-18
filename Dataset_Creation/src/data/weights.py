@@ -4,7 +4,8 @@ from pathlib import Path
 import torch
 from torch.utils.data import Dataset
 
-from src.utils.io import load_tensor
+from weightflow.io import load_tensor
+from weightflow.teachers.build import Moments
 
 
 class WeightDataset(Dataset):
@@ -47,28 +48,8 @@ class WeightDataset(Dataset):
 
 
 def normalization(shards):
-    # Merge per-shard central moments in float64. Residuals have the same variance.
-    count = 0
-    mean = m2 = None
+    """Old interface: the reference is taken from the last shard (see weightflow.teachers.build)."""
+    moments = Moments()
     for data in shards:
-        mask = data["teacher_valid_mask"] & ~data["validation_mask"][:, None]
-        samples = data["weights"][mask].double()
-        if not len(samples):
-            continue
-        variance, center = torch.var_mean(samples, dim=0, correction=0)
-        n = len(samples)
-        if count:
-            delta = center - mean
-            m2 += variance * n + delta.square() * count * n / (count + n)
-            mean += delta * n / (count + n)
-        else:
-            mean, m2 = center, variance * n
-        count += n
-    if not count:
-        raise ValueError("No valid training teachers for normalization")
-    return dict(
-        count=count,
-        weights_mean=mean.float(),
-        weight_residuals_mean=(mean - data["reference_weights"]).float(),
-        std=(m2 / count).sqrt().float(),
-    )
+        moments.add(data)
+    return moments.result(data["reference_weights"])

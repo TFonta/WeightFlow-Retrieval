@@ -211,6 +211,56 @@ session with "Read docs/refactor_plan.md and do phase N".
 - Not exercised by any test: the cold paths of `extract_features` and `cache_split` (image
   extraction from disk); they were refactored mechanically and are untested end to end.
 
+### Phase 2 status: done (2026-12-18)
+
+- New `weightflow/teachers/`: `sampling.py`, `losses.py`, `trainer.py`, `mining.py`, `build.py`,
+  `analysis.py`, `verify.py`. Stage A feature extraction moved to `weightflow.clip.extract_features`.
+- **One trainer**, `train_teachers(..., confidence=None | per-teacher weights, control=False,
+  probe_indices=None)`: single-positive ranking loss or semantic weighted CE, optional matched
+  control arm (same init and negative draws), oracle diagnostics for arm 0 when probes are given.
+  It returns a `TeacherBatch` (weights/valid/curves as `[arms, B, ...]`). It replaces `train_batch` and `train_pair`.
+- **One builder**: `single_shard` / `semantic_shard` build pools and annotations, and `fit_queries`
+  batches teachers the same way for both. One scheduler handles resume checks and the
+  `training.cuda_devices` round-robin (bug 3; the `stage_a_train_only` special case and pilot-shard
+  reuse are gone, D2), and `assemble` writes manifest (+ `weights.pt`) in one pass (bug 10).
+  `normalization(shards, reference)` takes the reference explicitly (bug 9); Stage B passes it.
+  Semantic builds now mask invalid teachers instead of raising (bug 4), and also store
+  `baseline_valid_mask` (with controls) and `batch_resources`.
+- **Run fingerprints (bug 2)**: new run ids ignore `training.{device,cuda_devices,num_threads}`
+  and the `device`/`gpu` metadata. `choose_run_id` adopts the id stored in an existing build
+  (first shard, else `neighbors.pt`) if it equals the new or the legacy formula, so existing
+  builds resume and `analyze_semantic` / `verify_semantic` accept existing outputs (checked on
+  `stage_a_full` and `stage_a_train_only`).
+- Old modules are shims with their old signatures (`make_shard`, `shard`, `train_batch`,
+  `train_pair`, `mine(cfg, f, h, sig)`, `analyze`, `verify`), so `record_old.py` and the old tests
+  still run. The v2 `config()`/`OUT` handling (`WEIGHTFLOW_V2_RUN`) stays in
+  `Dataset_Creation_v2/src/utils/io.py` until the CLI phase. `Weights_Generation/common.py` and the
+  Stage A scripts no longer touch `sys.path`. `WeightDataset` stays in `src/data/weights.py`
+  until phase 3 (only the old Stage A tests use it, so their `conftest.py` keeps a `TODO phase 3` sys.path line).
+  `weightflow.io.REPO_ROOT` resolves repo-relative config paths until configs move (phase 5).
+- Golden: `tests/golden/record_new.py` (new API for the Stage A sections, `record_old.py`
+  functions for B/C) and `record_old.py` through the shims both match `old.pt`, all 6 sections at
+  atol 0. `record_old.py` now inserts `Dataset_Creation/` into `sys.path` itself.
+- End-to-end checks outside the golden file (tiny CPU builds, old code from a `pre-refactor` worktree vs new):
+  - Single (40 queries, 3 shards, consolidate) and semantic (40 queries, controls) builds:
+    identical shards, manifest and `weights.pt`. Only `run_id` (new formula), the output path
+    and the new `baseline_valid_mask` differ.
+  - The new code resumes the old-code builds (legacy ids) and rebuilds byte-identical manifests.
+    Device changes resume; seed/steps/mining changes are rejected.
+  - 2-GPU builds equal 1-GPU builds.
+  - Semantic `verification.json`, `analysis.json` and the analysis CSVs are identical to the
+    old code's (apart from `run_id`).
+- Surprise: batch layout does not change results. Stage A split teachers into fixed chunks and
+  v2 used `np.array_split`, yet on CPU the weights are bitwise equal either way (1 and 4 threads),
+  so both now use fixed chunks. Pool similarities are computed in `teacher_batch_size` query chunks
+  for both. That equals what every past run did (shard width == batch size), but a past v2 run
+  whose shard was larger than its batch size would rank near-ties differently on replay.
+- Not smaller yet: `weightflow/teachers/` is ~1,930 lines vs ~1,870 for the old Stage A + v2
+  modules. The duplicated loop and builder are gone, but the two analyses and the verifier
+  moved nearly verbatim, and docstrings plus legacy-id support were added. The two analyses measure
+  different things (oracle ranks/probe diversity vs. held-out pseudo-positive retrieval); merging
+  them further is optional.
+
 Exit criteria: all golden checks bit-identical (or within documented float tolerance), real-data
 tests pass, `ruff check` clean, existing checkpoints and selections load without re-running
 any experiment.
