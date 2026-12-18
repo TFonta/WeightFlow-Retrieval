@@ -2,12 +2,12 @@ data:
   split: val
   annotations: ~/dataset/COCO/dataset_coco.json
   image_root: ~/dataset/COCO
-  features: Retrieval/outputs/features
-  stage_a: Dataset_Creation/outputs/stage_a_full/manifest.pt
+  features: outputs/retrieval/features
+  stage_a: outputs/teachers/stage_a_full/manifest.pt
   extraction_batch: 256
   workers: 8
 generator:
-  checkpoint: Weights_Generation/outputs/pca_flow/best.pt
+  checkpoint: outputs/flow/pca_flow/best.pt
   use_ema: true
   num_samples: 4
   solver: rk4
@@ -35,13 +35,13 @@ sweeps:
   validation_queries: 2048
   sample_seed: 1957
   checkpoints:
-    - Weights_Generation/outputs/pca_flow/best.pt
-    - Weights_Generation/outputs/deepweightflow/best.pt
-    - Weights_Generation/outputs/residual_flow/best.pt
+    - outputs/flow/pca_flow/best.pt
+    - outputs/flow/deepweightflow/best.pt
+    - outputs/flow/residual_flow/best.pt
   num_samples: [1, 2, 4, 8, 16, 32]
   integration_steps: [5, 10, 20, 50, 100]
   solver: [euler, rk4]
   alpha: [0.0, 0.0025, 0.01, 0.05, 0.1, 0.2, 0.5, 1.0]
   aggregation: [mean, max, logsumexp, uncertainty]
   candidate_pool_size: [100, 500, 1000, 5000]
-output: Retrieval/outputs/experiment
+output: outputs/retrieval/experiment

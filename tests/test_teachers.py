@@ -15,9 +15,9 @@ from weightflow.teachers.trainer import teacher_rng, train_teachers
 
 @pytest.fixture(scope="module", autouse=True)
 def workdir():
-    """The original Stage A config names its storage relative to ``Dataset_Creation/``."""
+    """The original Stage A config names its storage relative to the repository root."""
     previous = os.getcwd()
-    os.chdir(REPO_ROOT / "Dataset_Creation")
+    os.chdir(REPO_ROOT)
     yield
     os.chdir(previous)
 

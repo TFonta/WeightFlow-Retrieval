@@ -1,6 +1,6 @@
 data:
-  weights_path: Dataset_Creation/outputs/stage_a_full/manifest.pt
-  features_path: Dataset_Creation/outputs/stage_a/features.pt
+  weights_path: outputs/teachers/stage_a_full/manifest.pt
+  features_path: outputs/teachers/stage_a/features.pt
   official_val2017_annotations: ~/dataset/COCO/annotations/captions_val2017.json
   use_residual_weights: true
   normalization: per_layer
@@ -10,7 +10,7 @@ alignment:
   enabled: false
   method: git_rebasin
   max_iterations: 30
-  cache: Weights_Generation/outputs/alignment
+  cache: outputs/flow/alignment
 pca:
   enabled: false
   n_components: 512
@@ -43,7 +43,7 @@ training:
   patience: 3
   seed: 42
   device: auto
-  output: Weights_Generation/outputs/deepweightflow
+  output: outputs/flow/deepweightflow
 generation:
   integration_method: rk4
   integration_steps: 50

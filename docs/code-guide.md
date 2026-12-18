@@ -22,7 +22,7 @@ Every command is `weightflow GROUP COMMAND`; `weightflow --help` lists them. [`w
 | Validate one flow run end to end | `retrieval validate` | `retrieval/validate.py` | `features.py`, `select.py`, `evaluate.py` |
 | Resume a whole experiment | `pipeline original`, `pipeline semantic` | `weightflow/pipeline.py` | Runs the commands above after checking saved state |
 
-Paths are relative to the `weightflow/` package. Configs are in [`configs/`](../configs/): `teachers/`, `flow/` and `retrieval/`. Every config-driven command accepts `--config` and repeatable `--set section.key=value` overrides (values parsed as YAML). Stage READMEs contain full execution commands and results.
+Paths are relative to the `weightflow/` package. Configs are in [`configs/`](../configs/): `teachers/`, `flow/` and `retrieval/`. Every config-driven command accepts `--config` and repeatable `--set section.key=value` overrides (values parsed as YAML). Outputs go under `outputs/teachers/`, `outputs/flow/` and `outputs/retrieval/`.
 
 ## Data flow and tensor shapes
 
@@ -62,7 +62,7 @@ V2 mines text neighbors and deduplicates their associated image IDs. It reserves
 
 Run fingerprints (`run_id`) digest the config and source artifacts, so a build resumes only from compatible shards. New IDs ignore settings that only choose where a build runs (`device`, `cuda_devices`, `num_threads`); `choose_run_id` still accepts IDs stored under the earlier formula.
 
-Original configs name their storage relative to `Dataset_Creation/` (the commands change into it); semantic configs use repository-relative paths and a run directory chosen with `--output` (defaults: `Dataset_Creation_v2/outputs`, `.../stage_a_full`, `.../stage_a_train_only` for the three shipped configs).
+All configs use repository-relative paths. Semantic runs choose their directory with `--output` (defaults: `outputs/teachers/semantic_pilot`, `.../semantic_full`, `.../semantic_train_only` for the three shipped configs).
 
 `TeacherCorpus` (`flow/corpus.py`) reads the artifact schema for Stage B: it filters official-split eligibility and iterates shuffled blocks of shards for training, and also loads single shards (`shard`) and fixed samples (`samples`) for probes and evaluation.
 
@@ -95,14 +95,14 @@ The comparison functions preserve each experiment's random seed, bootstrap batch
 
 | Variant | Teacher manifest | Flow configuration | Retrieval command |
 |---|---|---|---|
-| Original | `Dataset_Creation/outputs/stage_a_full/manifest.pt` | `configs/flow/residual_flow.yaml` | `retrieval select`, then `retrieval evaluate` |
-| Semantic pilot | `Dataset_Creation_v2/outputs/manifest.pt` | Not the full semantic flow's input | `teachers verify`, `analyze-semantic` |
-| Semantic full, train + restval | `Dataset_Creation_v2/outputs/stage_a_full/manifest.pt` | Preserved teacher experiment; not the final flow's input | `teachers analyze-semantic --config configs/teachers/multi_positive_full.yaml` |
-| Semantic full, train only | `Dataset_Creation_v2/outputs/stage_a_train_only/manifest.pt` | `configs/flow/residual_flow_semantic_full.yaml` | `retrieval evaluate --config configs/retrieval/semantic_full.yaml --compare-with configs/retrieval/retrieval.yaml` |
+| Original | `outputs/teachers/stage_a_full/manifest.pt` | `configs/flow/residual_flow.yaml` | `retrieval select`, then `retrieval evaluate` |
+| Semantic pilot | `outputs/teachers/semantic_pilot/manifest.pt` | Not the full semantic flow's input | `teachers verify`, `analyze-semantic` |
+| Semantic full, train + restval | `outputs/teachers/semantic_full/manifest.pt` | Preserved teacher experiment; not the final flow's input | `teachers analyze-semantic --config configs/teachers/multi_positive_full.yaml` |
+| Semantic full, train only | `outputs/teachers/semantic_train_only/manifest.pt` | `configs/flow/residual_flow_semantic_full.yaml` | `retrieval evaluate --config configs/retrieval/semantic_full.yaml --compare-with configs/retrieval/retrieval.yaml` |
 
-The completed semantic comparison fixes the original ensemble's checkpoint architecture, eight draws, five Euler steps and log-mean-exp aggregation, then selects alpha independently for B3/B7/B8 on full validation. The comparison mode of `retrieval evaluate` resumes compatible per-seed result files and writes under `Retrieval/outputs/semantic_full/comparison/`.
+The completed semantic comparison fixes the original ensemble's checkpoint architecture, eight draws, five Euler steps and log-mean-exp aggregation, then selects alpha independently for B3/B7/B8 on full validation. The comparison mode of `retrieval evaluate` resumes compatible per-seed result files and writes under `outputs/retrieval/semantic_full/comparison/`.
 
-`weightflow pipeline semantic` runs the whole semantic experiment (`--stage stage-a|stage-a-train-only|stage-b|stage-b-eval|stage-c` for one part), skipping stages whose verified outputs exist. It logs each step under `Dataset_Creation_v2/outputs/stage_a_full/logs/` and writes nothing to tracked documents.
+`weightflow pipeline semantic` runs the whole semantic experiment (`--stage stage-a|stage-a-train-only|stage-b|stage-b-eval|stage-c` for one part), skipping stages whose verified outputs exist. It logs each step under `outputs/teachers/semantic_full/logs/` and writes nothing to tracked documents.
 
 ## Making changes
 

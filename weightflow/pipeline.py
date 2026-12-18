@@ -22,14 +22,14 @@ from weightflow.retrieval.experiment import signature_ok
 __all__ = ["main", "run_original", "run_semantic"]
 
 STAGE_A_CONFIG = ROOT / "configs/teachers/multi_positive_full.yaml"
-STAGE_A_OUT = ROOT / "Dataset_Creation_v2/outputs/stage_a_full"
+STAGE_A_OUT = ROOT / "outputs/teachers/semantic_full"
 STAGE_B_DATA_CONFIG = ROOT / "configs/teachers/multi_positive_train_only.yaml"
-STAGE_B_DATA_OUT = ROOT / "Dataset_Creation_v2/outputs/stage_a_train_only"
+STAGE_B_DATA_OUT = ROOT / "outputs/teachers/semantic_train_only"
 STAGE_B_CONFIG = ROOT / "configs/flow/residual_flow_semantic_full.yaml"
-STAGE_B_OUT = ROOT / "Weights_Generation/outputs/semantic_full"
+STAGE_B_OUT = ROOT / "outputs/flow/semantic_full"
 STAGE_C_CONFIG = ROOT / "configs/retrieval/semantic_full.yaml"
 STAGE_C_BASELINE = ROOT / "configs/retrieval/retrieval.yaml"
-STAGE_C_OUT = ROOT / "Retrieval/outputs/semantic_full"
+STAGE_C_OUT = ROOT / "outputs/retrieval/semantic_full"
 
 ORIGINAL_FLOWS = ("deepweightflow", "residual_flow", "pca_flow")
 ORIGINAL_CORPORA = {"pilot": "stage_a", "full": "stage_a_full"}
@@ -268,7 +268,7 @@ def run_original():
         config = f"configs/teachers/{name}.yaml"
         command(f"extract_{corpus}", "teachers", "extract", "--config", config)
         command(f"build_{corpus}", "teachers", "build", "--config", config)
-        command(f"analyze_{corpus}", "teachers", "analyze", "--dataset", f"Dataset_Creation/outputs/{name}")
+        command(f"analyze_{corpus}", "teachers", "analyze", "--dataset", f"outputs/teachers/{name}")
     for flow in ORIGINAL_FLOWS:
         config = f"configs/flow/{flow}.yaml"
         out = read_config(ROOT / config)["training"]["output"]

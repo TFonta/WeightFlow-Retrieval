@@ -1,3 +1,0 @@
-checkpoint,k,steps,solver,alpha,aggregation,mode,pool,method,seed,queries,r1,r5,r10,mean_recall,mrr,median_rank,mean_rank,candidate_recall
-Weights_Generation/outputs/pca_flow/best.pt,4,20,rk4,0.1,mean,exhaustive,1000,B1,42,25010,30.619752099160337,56.401439424230304,67.32506997201119,51.448753831800616,0.428733227571191,4.0,22.872411035585767,100.0
-Weights_Generation/outputs/pca_flow/best.pt,4,20,rk4,0.1,mean,exhaustive,1000,B7,42,25010,17.988804478208717,37.329068372650944,47.45701719312275,34.25829668132747,0.27702521211238057,12.0,122.412475009996,100.0

@@ -11,7 +11,7 @@ make test                                                     # or
 conda run --no-capture-output -n weightflow python -m pytest -q tests
 ```
 
-All suites live in `tests/` and run from the root. The original Stage A config names its storage relative to `Dataset_Creation/`, so `tests/test_teachers.py` changes into that folder while it runs; `--config` selects another Stage A config (default `configs/teachers/stage_a.yaml`).
+All suites live in `tests/` and run from the root. The original Stage A config names its storage relative to the repository root, so `tests/test_teachers.py` changes into it while it runs; `--config` selects another Stage A config (default `configs/teachers/stage_a.yaml`).
 
 | File | Checks |
 |---|---|
@@ -56,4 +56,4 @@ Ruff is optional developer tooling, not a runtime dependency.
 
 ## Refactor history
 
-The code moved from four stage folders into the `weightflow` package in phases without numeric changes; [refactor_plan.md](refactor_plan.md) records each phase, its verification and the behavior changes that were made deliberately.
+The code moved from four stage folders into the `weightflow` package in phases without numeric changes; [refactor_plan.md](refactor_plan.md) records each phase, its verification and the behavior changes that were made deliberately. After the refactor the stage folders and their saved results were deleted; outputs now go under `outputs/`.

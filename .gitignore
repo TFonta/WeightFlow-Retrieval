@@ -38,5 +38,6 @@ venv/
 *.tar.gz
 *.tgz
 
-# Stage-specific ignore files allow selected experiment reports.
+# Run outputs (teachers, flows, retrieval results)
+outputs/
 *.egg-info/

@@ -21,9 +21,9 @@ from weightflow.io import load_tensor, read_config
 from weightflow.mlp import RetrievalMLP, flatten, parameter_spec
 
 ROOT = Path(__file__).resolve().parents[2]
-FEATURES = ROOT / "Dataset_Creation/outputs/stage_a/features.pt"
-SMALL_MANIFEST = ROOT / "Dataset_Creation/outputs/stage_a/manifest.pt"
-TRAIN_ONLY = ROOT / "Dataset_Creation_v2/outputs/stage_a_train_only"
+FEATURES = ROOT / "outputs/teachers/stage_a/features.pt"
+SMALL_MANIFEST = ROOT / "outputs/teachers/stage_a/manifest.pt"
+TRAIN_ONLY = ROOT / "outputs/teachers/semantic_train_only"
 TIMING_KEYS = {
     "optimization_seconds",
     "peak_cuda_bytes",
@@ -238,13 +238,13 @@ def generation(scratch):
     from weightflow.retrieval.retriever import initial_noise
     from weightflow.flow.models import load_generator
 
-    val = load_tensor(ROOT / "Retrieval/outputs/features/val.pt")
+    val = load_tensor(ROOT / "outputs/retrieval/features/val.pt")
     q, ids = val["queries"][:4], val["query_ids"][:4]
     result = {}
     for path in (
-        "Weights_Generation/outputs/semantic_full/best.pt",
-        "Weights_Generation/outputs/pca_flow/best.pt",
-        "Weights_Generation/outputs/deepweightflow/best.pt",
+        "outputs/flow/semantic_full/best.pt",
+        "outputs/flow/pca_flow/best.pt",
+        "outputs/flow/deepweightflow/best.pt",
     ):
         model, ckpt = load_generator(ROOT / path, torch.device("cpu"))
         std = ckpt["config"]["flow_matching"]["source_std"]
@@ -302,7 +302,7 @@ def stage_c(scratch):
 
     # Paired statistics on the saved semantic test ranks.
     test = cache_split(cfg, "test")
-    folder = ROOT / "Retrieval/outputs/semantic_full/comparison"
+    folder = ROOT / "outputs/retrieval/semantic_full/comparison"
     seeds = [42, 43, 44]
     ranks = {}
     for seed in seeds:

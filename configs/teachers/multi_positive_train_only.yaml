@@ -3,8 +3,8 @@ dataset:
   max_queries: 414113
   include_restval: false
   reuse_feature_cache: true
-  features: Dataset_Creation/outputs/stage_a/features.pt
-  original_manifest: Dataset_Creation/outputs/stage_a_full/manifest.pt
+  features: outputs/teachers/stage_a/features.pt
+  original_manifest: outputs/teachers/stage_a_full/manifest.pt
 semantic_mining:
   backend: faiss
   caption_neighbors: 100

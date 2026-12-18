@@ -8,7 +8,7 @@ from weightflow.retrieval.metrics import bootstrap_intervals, paired_intervals, 
 
 
 def test_original_bootstrap_matches_saved_results():
-    folder = resolve("Retrieval/outputs/experiment/test")
+    folder = resolve("outputs/retrieval/experiment/test")
     with np.load(folder / "ranks.npz") as ranks:
         new = np.stack([ranks[f"exhaustive_B7_{seed}"] for seed in (42, 43, 44)])
         old = np.stack([ranks[f"exhaustive_B1_{seed}"] for seed in (42, 43, 44)])
@@ -28,14 +28,14 @@ def test_original_bootstrap_matches_saved_results():
 
 
 def test_semantic_bootstrap_matches_saved_results():
-    folder = resolve("Retrieval/outputs/semantic_full/comparison")
+    folder = resolve("outputs/retrieval/semantic_full/comparison")
     ranks = {}
     seeds = (42, 43, 44)
     for seed in seeds:
         with np.load(folder / f"test_{seed}.npz") as data:
             for name in ("semantic_B3", "original_B3"):
                 ranks[name, seed] = data[name]
-    with np.load(resolve("Retrieval/outputs/experiment/test/ranks.npz")) as data:
+    with np.load(resolve("outputs/retrieval/experiment/test/ranks.npz")) as data:
         positives = data["positives"]
     rows = paired_intervals(ranks, positives, 5000, [("semantic_B3", "original_B3")], seeds)
     saved = (

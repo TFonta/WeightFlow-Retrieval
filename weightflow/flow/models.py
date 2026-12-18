@@ -1,8 +1,8 @@
 """Conditional velocity fields (DeepWeightFlow-style MLP, FiLM residual MLP) and WeightFlow.
 
-Continuous-text adaptation of DeepWeightFlow's WeightSpaceFlowModel (MIT, see
-Weights_Generation/LICENSE-DeepWeightFlow). Field state-dict keys and WeightFlow buffer
-names are the checkpoint format; do not rename them.
+Continuous-text adaptation of DeepWeightFlow's WeightSpaceFlowModel (MIT license).
+Field state-dict keys and WeightFlow buffer names are the checkpoint format; do not rename
+them.
 """
 
 from pathlib import Path

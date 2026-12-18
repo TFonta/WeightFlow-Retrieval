@@ -12,9 +12,9 @@ ORIGINAL_CONFIG = "configs/teachers/stage_a.yaml"
 SEMANTIC_CONFIG = "configs/teachers/multi_positive.yaml"
 # Where each shipped semantic config writes unless --output says otherwise.
 SEMANTIC_OUTPUT = {
-    "multi_positive": "Dataset_Creation_v2/outputs",
-    "multi_positive_full": "Dataset_Creation_v2/outputs/stage_a_full",
-    "multi_positive_train_only": "Dataset_Creation_v2/outputs/stage_a_train_only",
+    "multi_positive": "outputs/teachers/semantic_pilot",
+    "multi_positive_full": "outputs/teachers/semantic_full",
+    "multi_positive_train_only": "outputs/teachers/semantic_train_only",
 }
 
 __all__ = [
@@ -32,14 +32,9 @@ __all__ = [
 def _original(argv, description):
     p = argparse.ArgumentParser(description=description)
     add_config_args(p, ORIGINAL_CONFIG)
-    p.add_argument(
-        "--workdir",
-        default="Dataset_Creation",
-        help="Directory the config's relative storage paths refer to (default: Dataset_Creation)",
-    )
     args = p.parse_args(argv)
     cfg = config_from_args(args)
-    os.chdir(REPO_ROOT / args.workdir)
+    os.chdir(REPO_ROOT)  # storage paths in the config are repository-relative
     return cfg
 
 

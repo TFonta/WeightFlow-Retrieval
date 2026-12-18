@@ -38,7 +38,7 @@ training:
   device: auto
   seed: 42
 storage:
-  features: outputs/stage_a/features.pt
-  directory: outputs/stage_a
+  features: outputs/teachers/stage_a/features.pt
+  directory: outputs/teachers/stage_a
   queries_per_shard: 32
   consolidate: true

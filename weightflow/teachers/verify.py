@@ -237,8 +237,8 @@ def verify_semantic(cfg, out):
             scope="this dataset",
             centered_score_max_abs_difference=centered_max_abs_difference,
         )
-    elif (REPO_ROOT / "Dataset_Creation_v2/outputs/verification.json").exists():
-        pilot_path = REPO_ROOT / "Dataset_Creation_v2/outputs/verification.json"
+    elif (REPO_ROOT / "outputs/teachers/semantic_pilot/verification.json").exists():
+        pilot_path = REPO_ROOT / "outputs/teachers/semantic_pilot/verification.json"
         pilot = json.loads(pilot_path.read_text())
         pilot_checks = pilot["checks"]
         if not pilot_checks.get(

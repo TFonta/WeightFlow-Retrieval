@@ -16,11 +16,11 @@ def validate(checkpoint, output=None, device="auto", config="configs/retrieval/r
     """Run prepare, select and the validation evaluation for one generator checkpoint.
 
     Test metrics are not computed here. The Stage A manifest is the one the checkpoint was
-    trained on, and the results default to ``Retrieval/outputs/validation_<run name>``.
+    trained on, and the results default to ``outputs/retrieval/validation_<run name>``.
     """
     checkpoint = checkpoint_path(checkpoint).expanduser().resolve(strict=True)
     stage_a = resolve(load_tensor(checkpoint)["config"]["data"]["weights_path"]).resolve(strict=True)
-    output = Path(output) if output else resolve(f"Retrieval/outputs/validation_{checkpoint.parent.name}")
+    output = Path(output) if output else resolve(f"outputs/retrieval/validation_{checkpoint.parent.name}")
     cfg = read_config(config)
     cfg["data"]["stage_a"] = str(stage_a)
     cfg["generator"]["checkpoint"] = str(checkpoint)
